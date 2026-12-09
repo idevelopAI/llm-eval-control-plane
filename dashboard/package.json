@@ -24,7 +24,7 @@
     "check": "pnpm run api:check && pnpm run test:lint-toolchain && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:static && pnpm run build && pnpm run smoke:public && pnpm run smoke:dev"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "5.3.0",
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.0",
     "next": "16.4.6",
     "openapi-fetch": "0.17.0",
