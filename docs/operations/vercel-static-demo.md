@@ -108,7 +108,39 @@ fallback, and its retired build path is no longer maintained. See
 
 ## Release record
 
-### Current release — 2026-11-18 (dependency updates)
+### Current release — 2026-12-17 (Next.js 16.5 and security floors)
+
+- Production URL: <https://evalcontrol.vercel.app/>; the original
+  <https://llm-eval-control-plane-idevelopai.vercel.app/> serves the same
+  deployment.
+- Dashboard source: `main` at `87d4735` (tree `995e289c`), which moves the
+  dashboard to Next.js 16.5.0 and Vite 8.4.2, adds the December security
+  floors, and stops builds writing `AGENTS.md`. The page content and design
+  are unchanged.
+- Deployment: `dpl_8PuQNQivW1d3FcTr4rmyjmVz5hpF`, Ready / Production.
+  Published with Vercel CLI 65.8.0 after an upload dry run that listed only the
+  static export, `vercel.json`, and the empty `_next/<build-id>/` directory under
+  the `Other` framework. The preceding verified deployment,
+  `dpl_4mJXzyp7npFJY5ML6YzzKULecggL`, remains the rollback target.
+- Artifact: 61 regular files / 1,559,735 bytes, including `vercel.json`.
+- All 60 public files matched the local export byte-for-byte on the short
+  origin. Public-file manifest SHA-256:
+  `64c7d4994ef2d2e9b142f2357c6affcd9879dac27ebba27136ad1da5ecfbbad8`.
+- On both origins: root HTML matched the export and links `/favicon.svg?v=2`,
+  which returns the gate-bar icon; `noindex`, `private, no-store, max-age=0`, and
+  all five security headers were present and no cookie was set. Reads of `/api`,
+  `/v1`, `/v1/probe`, `/.env`, `/package.json`, `/vercel.json`, `/AGENTS.md`,
+  and unknown paths returned 404; root writes returned 405 and `/v1` writes 404.
+  Synthetic `POST` preflights received no allow-credentials, allow-methods, or
+  allow-headers grant. The page rendered with no console errors.
+- Toolbar overrides were read through the project API as off for production and
+  pre-production, and the project has no Git link.
+- Local validation passed: 298 dashboard tests, lint, typecheck, static build,
+  artifact verifier, public-preview smoke test, and loopback-only development
+  smoke test. `pnpm audit` reported no vulnerabilities with no ignored
+  advisories.
+
+### Previous release — 2026-11-18 (dependency updates)
 
 - Production URL: <https://evalcontrol.vercel.app/>; the original
   <https://llm-eval-control-plane-idevelopai.vercel.app/> serves the same
@@ -139,7 +171,7 @@ fallback, and its retired build path is no longer maintained. See
   artifact verifier, public-preview smoke test, and loopback-only development
   smoke test. `pnpm audit` reported no vulnerabilities.
 
-### Previous release — 2026-11-15 (versioned favicon URL)
+### Earlier release — 2026-11-15 (versioned favicon URL)
 
 - Production URL: <https://evalcontrol.vercel.app/>; the original
   <https://llm-eval-control-plane-idevelopai.vercel.app/> serves the same
