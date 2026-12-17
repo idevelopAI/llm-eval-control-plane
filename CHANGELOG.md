@@ -7,27 +7,24 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-17
+
 ### Changed
 
 - Updated PostgreSQL to 18.7 in Compose, every database-backed CI gate, and
   the local test guide.
-- Updated the `astral-sh/uv` container image to 0.13.9 and the current Python
-  3.14 base image digest.
-- Updated Python dependencies: FastAPI 0.163.1, Ruff 0.17.5, Typer 0.29.1, and
-  sqlglot 30.31.0 (upper bound widened to `<30.32`).
-- Updated dashboard dependencies: Next.js and `eslint-config-next` 16.4.6, Vite
-  8.3.8, `@testing-library/user-event` 14.6.10, and jsdom 31.0.1. The
-  lint-plugin `fast-glob` security patch and its override are ported to
-  `@next/eslint-plugin-next` 16.4.6.
 - Updated Python dependencies: FastAPI 0.165.2, httpx 0.29.0, OpenTelemetry
   1.46.1, pydantic 2.14.4, Ruff 0.17.6, SQLAlchemy 2.1.10, sqlglot 30.38.0
   (upper bound widened to `<30.39`), Typer 0.29.3, and uvicorn 0.55.0.
 - Updated dashboard dependencies: Next.js and `eslint-config-next` 16.5.0,
   Vite 8.4.2, Vitest 5.1.2, jsdom 31.3.0, axe-core 4.14.1,
   `@testing-library/user-event` 14.6.15, and the IBM Plex fonts. The lint-plugin
-  security patch is ported to `@next/eslint-plugin-next` 16.5.0.
-- Updated the `astral-sh/uv` container image to 0.13.10, `astral-sh/setup-uv`
-  to 10.4.2, and the CodeQL actions.
+  `fast-glob` security patch and its override are ported to
+  `@next/eslint-plugin-next` 16.5.0.
+- Updated the `astral-sh/uv` container image to 0.13.10 and the current Python
+  3.14 base image digest. Every CI workflow now installs uv 0.13.10, and a
+  hardening test fails when a workflow's uv differs from the container's.
+- Updated `astral-sh/setup-uv` to 10.4.2 and the CodeQL actions.
 
 ### Security
 
@@ -41,6 +38,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 - Next.js 16.5 builds no longer write an `AGENTS.md` instruction file into
   `dashboard/`; its new `experimental.agentUpgrade` default is turned off.
+- The PostgreSQL `SKIP LOCKED` claim test now relies on PostgreSQL's
+  `lock_timeout` instead of a 3-second timer, so slow CI runners no longer fail
+  it.
 
 ## [0.1.2] - 2026-11-18
 
@@ -411,7 +411,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   enforcement, or row-level multitenancy. Non-loopback use requires an external
   trusted edge and a separately isolated deployment for every project.
 
-[Unreleased]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/idevelopAI/llm-eval-control-plane/releases/tag/v0.1.0
