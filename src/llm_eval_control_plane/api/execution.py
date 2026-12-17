@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from collections.abc import Mapping
 
 from opentelemetry.trace import NoOpTracerProvider, SpanKind, Tracer
@@ -282,7 +283,13 @@ class _TracedEvaluator:
             record_exception=False,
             set_status_on_exception=False,
         ):
-            return self._evaluator.evaluate(case, target)
+            observations = self._evaluator.evaluate(case, target)
+        if not isinstance(observations, tuple):
+            # The API executes deterministic built-in evaluators only.
+            if inspect.iscoroutine(observations):
+                observations.close()
+            raise TypeError("API evaluation supports synchronous evaluators only")
+        return observations
 
 
 __all__ = ["DeterministicEvaluationExecutor"]

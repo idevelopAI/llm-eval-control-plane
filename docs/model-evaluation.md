@@ -36,7 +36,7 @@ from `--system-prompt-file`, never from the dataset.
 ## Run the example
 
 [`examples/model`](../examples/model) holds six English and German questions, a
-system prompt, and a release policy. With a local Ollama server:
+system prompt, a judge rubric, and a release policy. With a local Ollama server:
 
 ```bash
 uv run llm-eval model run examples/model/prompts.jsonl \
@@ -97,6 +97,40 @@ want a run you can reproduce.
   error bodies, request IDs, and headers are never stored.
 - The local run store contains the model's replies. Keep it out of Git.
 
+## Grade replies with a model judge
+
+Exact and normalized matching mark a correct answer wrong when it is worded
+differently. A model judge grades each reply against a rubric you write instead:
+
+```bash
+uv run llm-eval model run examples/model/prompts.jsonl \
+  --run-id judged \
+  --base-url https://api.openai.com/v1 --api-key-env OPENAI_API_KEY \
+  --model gpt-4o-mini-2024-07-18 \
+  --judge-rubric-file examples/model/judge-rubric.txt \
+  --judge-model gpt-4o-2024-08-06 --judge-metric judge.correct \
+  --scorer normalized_match --allow-live
+```
+
+- The judge receives your rubric plus a fixed instruction to reply with only
+  `{"score": S}` from 0 to 1. Its user message holds the case input, the
+  expected answer, the target's reply, and whether the target refused. Expected
+  answers are therefore sent to the judge provider.
+- Each score becomes the `--judge-metric` metric (default `judge.score`), which
+  release gates can use like any other quality metric.
+- The judge model, endpoint, exact rubric text, metric name, and sampling
+  settings are pinned in the evaluator's fingerprint and listed in the run's
+  evaluators, so you can always tell which grader produced a score.
+- Only the score is stored. The judge's explanation is discarded.
+- A reply the judge cannot score, a judge refusal, or a judge request failure is
+  an error, not a zero, so it fails coverage instead of quietly lowering the
+  mean.
+- The judge uses the target's `--base-url` and `--api-key-env` unless you give
+  `--judge-base-url` and `--judge-api-key-env`. Using a different model family
+  from the target reduces the chance that the judge favors its own style.
+- Judges add one model call per case and run only in live model runs. See
+  [ADR 0018](adr/0018-pinned-model-judge-evaluators.md).
+
 ## Run cases in parallel
 
 `--concurrency N` (1 to 32) sends up to N cases at once. Results stay in dataset
@@ -114,4 +148,4 @@ fail with `target_rate_limited` and the run fails coverage. Lower
   absolute; compare runs made with the same settings.
 - Only the CLI runs live models. The HTTP API, workers, suite CLI, and public
   demo never contact a model provider.
-- Suites stay serial and do not support this target yet.
+- Suites stay serial and do not support this target or model judges yet.

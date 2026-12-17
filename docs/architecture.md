@@ -40,6 +40,12 @@ target for OpenAI-compatible chat APIs, reachable only through
 cases at once. A run records its concurrency when it is above 1, and
 comparisons require both runs to use the same value.
 
+[ADR 0018](adr/0018-pinned-model-judge-evaluators.md) adds a model-judge
+evaluator for live runs. Its judge model, endpoint, rubric, metric, and
+sampling settings are pinned in the evaluator digest. Evaluators may return an
+awaitable, which the runner awaits inside the case's task; the runner rejects
+live-only evaluators in offline runs.
+
 ## Architectural style
 
 The default production build exports static HTML, JavaScript, CSS, and local

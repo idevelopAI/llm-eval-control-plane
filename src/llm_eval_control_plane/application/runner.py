@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import math
 import time
 from collections.abc import Callable
@@ -77,6 +78,7 @@ class InProcessRunner:
         concurrency = self._validated_concurrency(
             max_concurrency, execution_mode=execution_mode, suite=suite
         )
+        self._validate_live_evaluators(ordered_evaluators, execution_mode)
         if suite is not None:
             self._validate_suite(
                 suite=suite,
@@ -139,6 +141,16 @@ class InProcessRunner:
             raise RunnerConfigurationError("suite runs execute serially")
         return value
 
+    @staticmethod
+    def _validate_live_evaluators(
+        evaluators: tuple[EvaluatorPort, ...], execution_mode: ExecutionMode
+    ) -> None:
+        if execution_mode is not ExecutionMode.LIVE and any(
+            getattr(evaluator, "requires_live", False) is True
+            for evaluator in evaluators
+        ):
+            raise RunnerConfigurationError("model judges require live execution")
+
     async def _run_case(
         self,
         case: EvaluationCase,
@@ -197,7 +209,9 @@ class InProcessRunner:
         evaluator_failures: list[ExecutionFailure] = []
         for evaluator in evaluators:
             try:
-                raw_observations = evaluator.evaluate(case, target_observation)
+                raw_observations: object = evaluator.evaluate(case, target_observation)
+                if inspect.isawaitable(raw_observations):
+                    raw_observations = await raw_observations
             except Exception:
                 evaluator_failures.append(
                     self._evaluator_failure(

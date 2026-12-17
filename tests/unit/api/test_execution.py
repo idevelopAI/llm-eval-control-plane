@@ -512,3 +512,22 @@ def test_exception_spans_never_record_failure_or_evaluation_content(
     ):
         assert sentinel not in captured
     provider.shutdown()
+
+
+def test_traced_evaluators_refuse_async_live_evaluators() -> None:
+    class AsyncEvaluator:
+        ref = build_evaluators((BuiltInEvaluatorKind.EXACT_MATCH,))[0].ref
+        metric_names: tuple[MetricName, ...] = ("quality.exact_match",)
+
+        async def evaluate(
+            self, case: EvaluationCase, target: object
+        ) -> tuple[MetricObservation, ...]:
+            return ()
+
+    provider, _ = _tracing()
+    traced = execution._TracedEvaluator(
+        evaluator=AsyncEvaluator(),
+        tracer=provider.get_tracer("async-evaluator-test"),
+    )
+    with raises(TypeError, match="synchronous evaluators only"):
+        traced.evaluate(_dataset().cases[0], None)  # type: ignore[arg-type]
