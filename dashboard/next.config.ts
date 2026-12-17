@@ -8,7 +8,8 @@ export default function nextConfig(phase: string): NextConfig {
   // Every non-development build is a public static export. No environment flag
   // can opt a production build into local credentials or API proxying.
   if (phase !== PHASE_DEVELOPMENT_SERVER) {
-    return { output: 'export', images: { unoptimized: true } };
+    // Builds must not write agent instruction files into the source tree.
+    return { output: 'export', images: { unoptimized: true }, experimental: { agentUpgrade: false } };
   }
 
   const origin = resolveControlPlaneDevOrigin(process.env.CONTROL_PLANE_DEV_ORIGIN);
@@ -17,6 +18,7 @@ export default function nextConfig(phase: string): NextConfig {
   return {
     // Development and smoke tests must not generate instruction files in source.
     agentRules: false,
+    experimental: { agentUpgrade: false },
     // Used only by `next dev --webpack`, which binds to loopback in package.json.
     webpack(config) {
       config.resolve.alias['./public-release-dashboard$'] = localEntry;

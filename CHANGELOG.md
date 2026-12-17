@@ -37,6 +37,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   5.51.3, and `semver` 6.3.2 / 7.8.6, and removed the `picomatch` audit
   exception, which npm no longer reports.
 
+### Fixed
+
+- Next.js 16.5 builds no longer write an `AGENTS.md` instruction file into
+  `dashboard/`; its new `experimental.agentUpgrade` default is turned off.
+
 ## [0.1.2] - 2026-11-18
 
 ### Added
