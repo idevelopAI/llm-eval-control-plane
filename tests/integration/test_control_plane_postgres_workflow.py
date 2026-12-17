@@ -6,7 +6,6 @@ import os
 import secrets
 from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FutureTimeoutError
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from pathlib import Path
@@ -20,11 +19,13 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from httpx import Response
 from opentelemetry.trace import Tracer
+from psycopg.errors import LockNotAvailable
 from pytest import MonkeyPatch
 from sqlalchemy import create_engine, delete, event, insert, select, text, update
 from sqlalchemy.engine import Engine, make_url
 
 from llm_eval_control_plane.adapters.control_plane_db import (
+    ControlPlaneRepositoryError,
     SqlAlchemyControlPlaneRepository,
     datasets_table,
     job_attempts_table,
@@ -1066,8 +1067,15 @@ def test_skip_locked_and_future_availability_do_not_block_claiming(
         .where(jobs_table.c.job_id == oldest.job_id)
         .with_for_update()
     ).one()
+    # PostgreSQL, not wall-clock time, reports whether the claim waited on the
+    # held row lock: SKIP LOCKED never waits, and a waiting claim fails with
+    # LockNotAvailable once lock_timeout expires. The result timeout below only
+    # absorbs slow CI runners.
     claim_engine = create_engine(
-        postgres_engine.url, pool_pre_ping=True, hide_parameters=True
+        postgres_engine.url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={"options": "-c lock_timeout=2s"},
     )
     claim_repository = _repository(claim_engine)
     pool = ThreadPoolExecutor(max_workers=1)
@@ -1077,22 +1085,23 @@ def test_skip_locked_and_future_availability_do_not_block_claiming(
         lease_token=_token("skip_locked"),
         lease_seconds=_LEASE_SECONDS,
     )
-    blocked = False
+    waited_on_lock = False
     try:
         try:
-            claim = future.result(timeout=3)
-        except FutureTimeoutError:
-            blocked = True
+            claim = future.result(timeout=30)
+        except ControlPlaneRepositoryError as error:
+            cause = getattr(error.__cause__, "orig", None)
+            waited_on_lock = isinstance(cause, LockNotAvailable)
+            if not waited_on_lock:
+                raise
             claim = None
     finally:
         lock_transaction.rollback()
         lock_connection.close()
-        if blocked:
-            future.result(timeout=10)
         pool.shutdown(wait=True, cancel_futures=True)
         claim_engine.dispose()
 
-    assert not blocked, "claim blocked on a row lock instead of using SKIP LOCKED"
+    assert not waited_on_lock, "claim waited on a row lock instead of using SKIP LOCKED"
     assert claim is not None
     assert claim.job.job_id == next_job.job_id
 
