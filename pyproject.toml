@@ -31,7 +31,7 @@ dependencies = [
   "pydantic>=2.11,<3",
   "rfc8785>=0.1,<1",
   "sqlalchemy>=2.0.41,<3",
-  "sqlglot>=30.17,<30.32",
+  "sqlglot>=30.17,<30.39",
   "typer>=0.16,<1",
   "uvicorn>=0.35,<1",
 ]
@@ -66,7 +66,8 @@ constraint-dependencies = [
   # GHSA-5639-2j2p-m4mx: Windows drive-letter template path traversal.
   "mako>=1.4.2,<2",
   # CVE-2026-112907, CVE-2026-112913, CVE-2026-112940: pip-audit cache locking.
-  "filelock>=4.2.1,<5",
+  # The December 2026 CVE-2026-1443xx/1444xx set (30 advisories) is fixed in 4.3.0.
+  "filelock>=4.3.0,<5",
   # CVE-2026-114613: pip-audit cache serialization.
   "msgpack>=1.2.3,<2",
 ]

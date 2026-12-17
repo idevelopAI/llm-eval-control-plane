@@ -124,8 +124,7 @@ def test_production_app_does_not_export_native_framework_telemetry(
     global_spans = InMemorySpanExporter()
     global_tracer = TracerProvider(resource=Resource({}))
     global_tracer.add_span_processor(SimpleSpanProcessor(global_spans))
-    # The SDK's in-memory exporter omits only its constructor's return annotation.
-    global_logs = InMemoryLogRecordExporter()  # type: ignore[no-untyped-call]
+    global_logs = InMemoryLogRecordExporter()
     global_logger = LoggerProvider(resource=Resource({}))
     global_logger.add_log_record_processor(SimpleLogRecordProcessor(global_logs))
     global_reader = InMemoryMetricReader()
