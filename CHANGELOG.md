@@ -14,6 +14,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `pnpm run deploy:demo` checks, deploys, and verifies the static demo on both
   Vercel origins and prints the release-record entry. `--dry-run` and
   `--verify-only` deploy nothing.
+- Dashboard links are shareable: the address keeps the decision, selected gate,
+  and slice lens (`?decision=…&metric=…&slice=…&lens=…`) beside the section
+  hash, so a copied link reopens the same gate's evidence.
+- The dashboard downloads release reports in Markdown, JSON, and JUnit XML. The
+  public demo serves reports rendered from the README quickstart by
+  `scripts/export_demo_reports.py`, which a test keeps byte-identical to the
+  CLI; live mode reads them from the new endpoint below.
+- `GET /v1/release-decisions/{decision_id}/report?format=json|markdown|junit`
+  returns the same score-only report as `llm-eval suite compare`. The API
+  contract version moves from 1.7.0 to 1.8.0 for this addition.
 
 ## [0.1.3] - 2026-12-17
 

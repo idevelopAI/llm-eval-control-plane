@@ -40,6 +40,7 @@ type SuiteGroupQuery =
 
 export type ReleaseDecision =
   components['schemas']['ReleaseDecisionResponse'];
+export type ReleaseDecisionReportFormat = components['schemas']['ReportFormat'];
 export type ReleaseDecisionPage =
   components['schemas']['ReleaseDecisionPage'];
 export type ReleaseDecisionCasePage =
@@ -61,6 +62,8 @@ type ReleaseDecisionDistributionQuery = NonNullable<
 >;
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+// Bounds the memory one report download may take in the tab.
+const MAX_REPORT_CHARACTERS = 16 * 1024 * 1024;
 
 export type { CredentialSource, RuntimeCredential };
 
@@ -411,6 +414,34 @@ export function createControlPlaneClient(getCredential: CredentialSource) {
             signal,
           }),
         isReleaseDecision,
+        signal,
+      );
+    },
+
+    /**
+     * Render one decision with the CLI's report renderer. The body is the
+     * score-only report text; callers decide how to save it.
+     */
+    async getReleaseDecisionReport(
+      decisionId: string,
+      format: ReleaseDecisionReportFormat,
+      signal?: AbortSignal,
+    ): Promise<ApiResult<string>> {
+      const auth = credential();
+      return request(
+        () =>
+          client.GET('/v1/release-decisions/{decision_id}/report', {
+            headers: requestHeaders(auth),
+            params: {
+              header: { 'X-Project-ID': auth.projectId },
+              path: { decision_id: decisionId },
+              query: { format },
+            },
+            parseAs: 'text',
+            signal,
+          }),
+        (value): value is string =>
+          typeof value === 'string' && value.length <= MAX_REPORT_CHARACTERS,
         signal,
       );
     },

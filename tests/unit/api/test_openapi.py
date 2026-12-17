@@ -26,6 +26,7 @@ def test_openapi_operation_ids_and_dynamic_responses_are_stable(
         "get_readiness",
         "get_release_decision",
         "get_release_decision_distributions",
+        "get_release_decision_report",
         "get_suite_revision",
         "list_dataset_revisions",
         "list_evaluation_runs",

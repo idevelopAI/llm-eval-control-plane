@@ -11,7 +11,7 @@ import {
   PUBLIC_FIXTURE_RUN_ID_PREFIX,
   PUBLIC_FIXTURE_SCHEMA_VERSION,
 } from './public-fixture-contract';
-import { gateId } from './view-model';
+import { gateId, reportFormats, type ReportFormatId } from './view-model';
 
 export { filterOptions } from './view-model';
 export type { FilterId } from './view-model';
@@ -319,3 +319,15 @@ export function demoModelForGate(gateId: string): ReleaseDashboardModel {
 }
 
 export const demoDashboardModel = demoModelForGate(demoGates[0].id);
+
+/**
+ * Reports rendered by `scripts/export_demo_reports.py` from the same README
+ * quickstart, served as static files beside the public demo.
+ */
+export const demoReportDownloads = {
+  href: (format: ReportFormatId) =>
+    `/reports/quickstart-release-decision.${
+      reportFormats.find((item) => item.id === format)?.extension ?? 'md'
+    }`,
+  kind: 'static',
+} as const;

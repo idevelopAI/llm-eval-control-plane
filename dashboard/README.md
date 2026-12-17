@@ -9,6 +9,16 @@ target outputs, SQL, rows, provider responses, or exception text.
 
 The initial **fixture** mode is deterministic and makes no API requests. It is
 safe for a public example environment and is always labeled as synthetic data.
+Its report downloads are static files in `public/reports/`, rendered from the
+README quickstart by `uv run python scripts/export_demo_reports.py` (`--check`
+verifies them); a Python test fails when they drift from the CLI's output.
+
+In both modes the address is a shareable link. It keeps the decision, selected
+gate, and slice lens in the query string and the section in the hash, for
+example `/?decision=…&metric=safety.refusal_correct&slice=safety%2Frefusal#case-evidence`.
+Opening a link restores that gate and lens when the named decision is the one
+on screen; a link to any other decision is cleared rather than applied. In live
+mode that means links reopen gates of the newest decision, which loads first.
 
 The production homepage imports a dedicated fixture-only component. API client,
 credential, live-mode, and loopback-proxy modules are absent from its client and
@@ -33,6 +43,8 @@ Live mode supports:
 - explicit comparison of existing compatible suite runs with a separate,
   one-request write credential and manual job-status refresh;
 - transition filters over redacted case evidence;
+- Markdown, JSON, and JUnit XML report downloads rendered by the API with the
+  CLI's report renderer, using the same read-only credential;
 - cursor-based case pagination, bounded to 100 cases per request and 500 cases
   retained by the browser view;
 - fixed score and operational distributions, with small operational samples

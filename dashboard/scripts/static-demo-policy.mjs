@@ -38,7 +38,7 @@ export function assertPublicText(path, text, applicationChunk = false) {
 }
 
 export function assertPublicPath(path) {
-  if (!/^(?:index\.html|404\.html|_not-found\.html|favicon\.svg|og\.png|vercel\.json|(?:index|_not-found|__next\.[\w.-]+)\.txt|_not-found\/__next\.[\w.-]+\.txt|_next\/static\/[A-Za-z0-9_./-]+\.(?:js|css|woff2?|ttf))$/.test(path)) {
+  if (!/^(?:index\.html|404\.html|_not-found\.html|favicon\.svg|og\.png|vercel\.json|reports\/quickstart-release-decision\.(?:json|md|xml)|(?:index|_not-found|__next\.[\w.-]+)\.txt|_not-found\/__next\.[\w.-]+\.txt|_next\/static\/[A-Za-z0-9_./-]+\.(?:js|css|woff2?|ttf))$/.test(path)) {
     throw new Error(`Unexpected public file: ${path}`);
   }
 }

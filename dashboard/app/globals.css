@@ -713,6 +713,61 @@ main {
   font-size: 18px;
 }
 
+.report-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 16px;
+}
+
+.report-downloads > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-downloads [role='group'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--pill);
+  background: var(--raised);
+}
+
+.report-downloads a,
+.report-downloads button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.report-downloads a:hover,
+.report-downloads button:hover:not(:disabled) {
+  background: var(--overlay);
+  color: var(--ink-strong);
+}
+
+.report-downloads button:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.report-download-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--failure);
+  font-size: 13px;
+}
+
 .dataset-label {
   margin-left: auto;
   padding-left: 20px;

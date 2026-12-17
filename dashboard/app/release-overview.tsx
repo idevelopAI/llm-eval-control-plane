@@ -1,18 +1,37 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import DistributionComparison from './distribution-comparison';
 import {
   demoDashboardModel,
   demoModelForGate,
+  demoReportDownloads,
 } from '@/src/features/release-decisions/demo-release';
+import {
+  browserSearch,
+  hasShareParameters,
+  linkedGate,
+  readShareLink,
+  replaceShareLink,
+  serverSearch,
+  shareLinkFor,
+  subscribeToShareLink,
+} from '@/src/features/release-decisions/share-link';
 import type { ReleaseCaseChangeFilter } from '@/src/features/release-decisions/use-live-release';
 import {
   filterOptions,
+  reportFormats,
   type FilterId,
   type GateView,
   type ReleaseDashboardModel,
+  type ReportFormatId,
 } from '@/src/features/release-decisions/view-model';
 
 const REPOSITORY_URL = 'https://github.com/idevelopAI/llm-eval-control-plane';
@@ -124,6 +143,76 @@ const caseChangeOptions: readonly Readonly<{
   { id: 'unchanged_passing', label: 'Unchanged passing' },
   { id: 'incomparable', label: 'Incomparable' },
 ];
+
+/**
+ * Where decision reports come from: pre-rendered files for the public demo, or
+ * an authenticated download for live decisions. A live download rejects with an
+ * Error whose message is safe to show.
+ */
+export type ReportDownloads =
+  | Readonly<{ kind: 'static'; href: (format: ReportFormatId) => string }>
+  | Readonly<{
+      download: (format: ReportFormatId) => Promise<void>;
+      kind: 'live';
+    }>;
+
+function ReportDownloadList({
+  reports,
+}: Readonly<{ reports: ReportDownloads }>) {
+  const [pending, setPending] = useState<ReportFormatId | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function download(format: ReportFormatId) {
+    if (reports.kind !== 'live') return;
+    setPending(format);
+    setFailure(null);
+    try {
+      await reports.download(format);
+    } catch (error) {
+      setFailure(
+        error instanceof Error && error.message
+          ? error.message
+          : 'The report could not be downloaded.',
+      );
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <div className="report-downloads">
+      <span id="report-downloads-label">Download report</span>
+      <div aria-labelledby="report-downloads-label" role="group">
+        {reportFormats.map((format) =>
+          reports.kind === 'static' ? (
+            <a
+              download
+              href={reports.href(format.id)}
+              key={format.id}
+            >
+              {format.label}
+            </a>
+          ) : (
+            <button
+              aria-busy={pending === format.id}
+              disabled={pending != null}
+              key={format.id}
+              onClick={() => void download(format.id)}
+              type="button"
+            >
+              {pending === format.id ? 'Preparing…' : format.label}
+            </button>
+          ),
+        )}
+      </div>
+      {failure ? (
+        <p className="report-download-error" role="alert">
+          {failure}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export type SectionChrome = Readonly<{
   activeSection: EvidenceSectionId;
@@ -304,6 +393,8 @@ export type ReleaseOverviewViewProps = Readonly<{
    */
   chrome?: SectionChrome;
   onSelectGate: (gateId: string) => void;
+  /** Report download source; omitted when no report can be produced. */
+  reports?: ReportDownloads;
   sourceLabel: string;
 }>;
 
@@ -321,13 +412,51 @@ export function ReleaseOverviewView({
   onRetryDistributionEvidence,
   onSelectCaseChange,
   onSelectGate,
+  reports,
   sourceLabel,
 }: ReleaseOverviewViewProps) {
-  const [activeFilter, setActiveFilter] = useState<FilterId>('all');
+  // The query string owns the slice lens so the address bar is always a
+  // shareable link to what is on screen.
+  const search = useSyncExternalStore(
+    subscribeToShareLink,
+    browserSearch,
+    serverSearch,
+  );
+  const shareLink = useMemo(() => readShareLink(search), [search]);
+  const activeFilter: FilterId =
+    shareLink?.decisionId === model.release.decisionId ? shareLink.lens : 'all';
   const ownChrome = useSectionChrome();
   const { activeSection, setActiveSection } = chrome ?? ownChrome;
   const [expandedCaseId, setExpandedCaseId] = useState<string | null>(null);
   const caseHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shareLinkApplied = useRef(false);
+
+  // Restore a shared gate and lens once, after hydration. A link to another
+  // decision is cleared so the address bar never names evidence not on screen.
+  useEffect(() => {
+    if (shareLinkApplied.current) return;
+    shareLinkApplied.current = true;
+    const link = readShareLink(window.location.search);
+    if (link == null || link.decisionId !== model.release.decisionId) {
+      if (hasShareParameters(window.location.search)) replaceShareLink(null);
+      return;
+    }
+    const gate = linkedGate(link, model.gates);
+    const current = model.gates.find((item) => item.id === model.selectedGateId);
+    if (gate && gate.id !== model.selectedGateId) onSelectGate(gate.id);
+    // Normalize: drop a metric or slice that names no gate in this decision.
+    replaceShareLink(
+      shareLinkFor(model.release.decisionId, gate ?? current, link.lens),
+    );
+    // The browser scrolled to the hash before the lens hid any gate rows;
+    // scroll again once the restored selection has rendered.
+    const section = window.location.hash.slice(1);
+    if (evidenceSectionIds.includes(section as EvidenceSectionId)) {
+      window.requestAnimationFrame(() =>
+        document.getElementById(section)?.scrollIntoView(),
+      );
+    }
+  }, [model, onSelectGate]);
 
   const visibleGates = useMemo(
     () =>
@@ -370,8 +499,15 @@ export function ReleaseOverviewView({
     window.requestAnimationFrame(() => caseHeadingRef.current?.focus());
   }
 
+  function rememberSelection(
+    gate: GateView | undefined,
+    lens: FilterId,
+    hash?: string,
+  ) {
+    replaceShareLink(shareLinkFor(model.release.decisionId, gate, lens), hash);
+  }
+
   function selectFilter(filter: FilterId) {
-    setActiveFilter(filter);
     setExpandedCaseId(null);
     const candidates =
       filter === 'all'
@@ -379,12 +515,13 @@ export function ReleaseOverviewView({
         : model.gates.filter((gate) => gate.filter === filter);
     const next = candidates.find((gate) => gate.gate.status === 'failed') ?? candidates[0];
     if (next && next.id !== model.selectedGateId) onSelectGate(next.id);
+    rememberSelection(next ?? selectedGate, filter);
   }
 
   function selectGate(gate: GateView) {
-    setActiveFilter(gate.filter);
     setExpandedCaseId(null);
     onSelectGate(gate.id);
+    rememberSelection(gate, gate.filter, '#case-evidence');
     focusCaseInbox();
   }
 
@@ -494,6 +631,7 @@ export function ReleaseOverviewView({
                 <strong>{model.release.dataset}</strong>
               </span>
             </div>
+            {reports ? <ReportDownloadList reports={reports} /> : null}
           </div>
 
           <div className="decision-summary">
@@ -890,6 +1028,7 @@ export default function ReleaseOverview() {
     <ReleaseOverviewView
       model={model}
       onSelectGate={(gateId) => setModel(demoModelForGate(gateId))}
+      reports={demoReportDownloads}
       sourceLabel="Synthetic release evidence · zero API or model calls"
     />
   );

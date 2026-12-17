@@ -206,6 +206,60 @@ describe('createControlPlaneClient', () => {
     );
   });
 
+  it('downloads a rendered report as text with the read credential', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('# Release Gate Report\n', {
+          headers: {
+            'content-type': 'text/markdown; charset=utf-8',
+            'x-request-id': 'req-report',
+          },
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'resource_not_found',
+              details: [],
+              message: 'missing',
+              request_id: 'req-missing',
+            },
+            schema_version: 'api-error/v1',
+          }),
+          { headers: { 'content-type': 'application/json' }, status: 404 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createControlPlaneClient(() => ({
+      accessToken: TEST_TOKEN,
+      projectId: 'project-test',
+    }));
+
+    await expect(
+      client.getReleaseDecisionReport('decision-001', 'markdown'),
+    ).resolves.toEqual({
+      data: '# Release Gate Report\n',
+      requestId: 'req-report',
+    });
+    const error = await client
+      .getReleaseDecisionReport('decision-missing', 'junit')
+      .catch((caught: unknown) => caught);
+
+    const request = fetchMock.mock.calls[0]?.[0] as unknown as Request;
+    expect(request.url).toContain('/v1/release-decisions/decision-001/report?format=markdown');
+    expect(request.headers.get('authorization')).toBe(`Bearer ${TEST_TOKEN}`);
+    expect(request.headers.get('x-project-id')).toBe('project-test');
+    expect(error).toBeInstanceOf(ControlPlaneApiError);
+    expect(error).toMatchObject({
+      code: 'resource_not_found',
+      requestId: 'req-missing',
+      status: 404,
+    });
+  });
+
   it('drops invalid request identifiers from success and error results', async () => {
     const fetchMock = vi
       .fn()
