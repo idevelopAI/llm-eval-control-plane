@@ -29,6 +29,10 @@ POSTGRES_WORKFLOWS = (
 _DIGEST_PIN = re.compile(r"^[^\s@]+@sha256:[0-9a-f]{64}$")
 _ACTION_PIN = re.compile(r"^\s*uses:\s*[^\s@]+@([0-9a-f]{40})(?:\s+#.*)?$")
 _IMAGE_DECLARATION = re.compile(r"^\s*image:\s*([^\s#]+)", re.MULTILINE)
+_SETUP_UV_VERSION = re.compile(
+    r"uses:\s*astral-sh/setup-uv@[0-9a-f]{40}[^\n]*\n\s+with:\n"
+    r"(?:\s+(?!version:)[\w-]+:[^\n]*\n)*\s+version:\s*\"([^\"]+)\""
+)
 
 
 def _read(path: Path) -> str:
@@ -134,6 +138,28 @@ def test_postgres_major_and_volume_layout_are_consistent() -> None:
             compose,
         )
         assert "control-plane-postgres:/var/lib/postgresql/data" not in compose
+
+
+def test_workflow_uv_matches_the_container_uv_image() -> None:
+    # Dependabot updates the uv container image and the setup-uv action, but
+    # not the action's `version` input, so CI and the image can drift apart.
+    match = re.search(
+        r"(?m)^FROM ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64} AS uv$",
+        _read(DOCKERFILE),
+    )
+    assert match is not None
+    container_uv = match.group(1)
+
+    checked = 0
+    for workflow in sorted(WORKFLOW_ROOT.glob("*.yml")):
+        text = _read(workflow)
+        versions = _SETUP_UV_VERSION.findall(text)
+        assert len(versions) == text.count("astral-sh/setup-uv@"), workflow.name
+        assert versions == [container_uv] * len(versions), (
+            f"{workflow.name} installs uv {versions}; the container uses {container_uv}"
+        )
+        checked += len(versions)
+    assert checked > 0
 
 
 def test_runtime_image_ends_as_a_fixed_non_root_user() -> None:

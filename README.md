@@ -166,6 +166,7 @@ See the [architecture and data flow](docs/architecture.md),
 
 ## Documentation
 
+- [v0.1.3 release notes](docs/releases/v0.1.3.md) — security fixes for `filelock` and dashboard tooling, Next.js 16.5, and aligned CI tooling.
 - [v0.1.2 release notes](docs/releases/v0.1.2.md) — score bars, quickstart-aligned demo, clearer CLI errors, and newest-first lists.
 - [v0.1.1 release notes](docs/releases/v0.1.1.md) — security fixes, dependency updates, and the dark dashboard.
 - [v0.1.0 release notes](docs/releases/v0.1.0.md) — supported workflows and release boundaries.
