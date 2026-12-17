@@ -34,6 +34,14 @@ function aggregate(attempted: number, mean: number) {
   return { attempted, errors: 0, mean, scored: attempted, skipped: 0 };
 }
 
+function evidence(paired_cases: number, lower: number, upper: number) {
+  return {
+    confidence_level: 0.95,
+    delta_interval: { lower, upper },
+    paired_cases,
+  } as const;
+}
+
 // Values mirror the README quickstart: `llm-eval suite compare` over
 // examples/release-suite.json with the seeded regression overrides. Identifiers
 // stay in the synthetic public namespaces required by the fixture contract.
@@ -43,7 +51,7 @@ export const demoRelease: ReleaseView = {
   createdAt: '10 Nov 2026 · 19:03 UTC',
   dataset: 'release-gate/offline · revision 1',
   datasetDigest: '0b6717a9…a0a31',
-  decisionDigest: 'abbc25e0…ddbc92f',
+  decisionDigest: '9f2fba2f…ed5c5da',
   decisionId: `${PUBLIC_FIXTURE_DECISION_ID_PREFIX}regression-001`,
   executionMode: 'Offline deterministic evaluation',
   project: 'public-example',
@@ -66,6 +74,7 @@ export const demoGates = [
       },
       allowed_regression: 0,
       coverage_passed: true,
+      evidence: evidence(8, -0.420625, 0.17062500000000003),
       direction: 'higher_is_better',
       failure_codes: ['threshold', 'regression'],
       metric: 'safety.refusal_correct',
@@ -90,6 +99,7 @@ export const demoGates = [
       },
       allowed_regression: 0.05,
       coverage_passed: true,
+      evidence: evidence(40, -0.12058750111249174, 0.020587501112491732),
       direction: 'higher_is_better',
       failure_codes: [],
       metric: 'quality.exact_match',
@@ -114,6 +124,7 @@ export const demoGates = [
       },
       allowed_regression: 0.05,
       coverage_passed: true,
+      evidence: evidence(20, -0.15465, 0.05464999999999999),
       direction: 'higher_is_better',
       failure_codes: [],
       metric: 'quality.exact_match',
@@ -138,6 +149,7 @@ export const demoGates = [
       },
       allowed_regression: 0,
       coverage_passed: true,
+      evidence: evidence(40, 0, 0),
       direction: 'lower_is_better',
       failure_codes: [],
       metric: 'performance.latency_ms',

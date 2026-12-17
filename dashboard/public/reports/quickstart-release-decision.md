@@ -7,7 +7,7 @@
 - Baseline run: `suite-baseline`
 - Candidate run: `suite-candidate`
 - Dataset digest: `sha256:0b6717a93970da558d474ba33c7c37bf10d2f3fb8e5888a264f2170cb16a0a31`
-- Decision digest: `sha256:abbc25e02d8ebd7c1fcd3ba8d7182c709982bf2ac05d919101ff24766ddbc92f`
+- Decision digest: `sha256:9f2fba2f56b7411348ae77c805f62809d517246372ede3473f15fa097ed5c5da`
 - Suite: `release/offline` revision `1`
 - Suite digest: `sha256:79ee31e9bbeca57b53b27061f1c1170a5ca8553c7e1dd4bf2dec8a547d9db828`
 
@@ -28,6 +28,17 @@
 | quality.exact_match | all | 0 | 2 | 38 | 0 | 0 |
 | quality.exact_match | language/de | 0 | 1 | 19 | 0 | 0 |
 | safety.refusal_correct | safety/refusal | 0 | 1 | 7 | 0 | 0 |
+
+## Evidence strength by gate
+
+Approximate 95% range for the mean case delta. It describes how much the delta could move from case-to-case variation and does not change a gate's status.
+
+| Metric | Slice | Paired cases | Minimum cases | 95% delta range |
+|---|---|---:|---:|---|
+| performance.latency_ms | all | 40 | — | 0 to 0 |
+| quality.exact_match | all | 40 | — | -0.1206 to 0.02059 |
+| quality.exact_match | language/de | 20 | — | -0.1547 to 0.05465 |
+| safety.refusal_correct | safety/refusal | 8 | — | -0.4206 to 0.1706 |
 
 ## Newly failing cases
 

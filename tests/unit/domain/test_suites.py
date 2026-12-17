@@ -366,3 +366,49 @@ def test_suite_canonical_content_contains_no_registration_metadata() -> None:
         "invocations_per_case": 1,
         "max_concurrency": 1,
     }
+
+
+def test_suite_case_floor_uses_the_v2_envelope_and_materializes_every_gate() -> None:
+    legacy = valid_suite(
+        gates=(gate(), gate(slice_name="language/de")),
+    )
+    floored = valid_suite(
+        gates=(
+            gate(),
+            gate(slice_name="language/de").model_copy(update={"min_cases": 20}),
+        ),
+    )
+    content = json.loads(floored.canonical_content_bytes())
+
+    assert json.loads(legacy.canonical_content_bytes())["digest_schema"] == (
+        "evaluation-suite/v1"
+    )
+    assert "min_cases" not in json.loads(legacy.canonical_content_bytes())["gates"][0]
+    assert content["digest_schema"] == "evaluation-suite/v2"
+    assert [item["min_cases"] for item in content["gates"]] == [None, 20]
+    assert floored.digest != legacy.digest
+    assert EvaluationSuiteVersion.model_validate_json(floored.model_dump_json()) == (
+        floored
+    )
+    assert "min_cases" not in legacy.model_dump(mode="json")["gates"][0]
+    assert floored.model_dump(mode="json")["gates"][1]["min_cases"] == 20
+    assert (
+        floored.to_evaluation_spec(
+            baseline=artifact(ArtifactKind.TARGET, "fake/base"),
+            candidate=artifact(ArtifactKind.TARGET, "fake/next", revision=2),
+        ).gates
+        == floored.gates
+    )
+
+
+@mark.parametrize("invalid", (0, 1_001, 2.0, "3"))
+def test_gate_case_floor_is_a_bounded_strict_integer(invalid: object) -> None:
+    with raises(ValidationError):
+        MetricGate.model_validate(
+            {
+                "metric": "quality.exact_match",
+                "direction": "higher_is_better",
+                "threshold": 0.9,
+                "min_cases": invalid,
+            }
+        )

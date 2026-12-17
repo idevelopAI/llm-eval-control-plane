@@ -103,14 +103,17 @@ def _execution_record(settings: SuiteExecutionSettings) -> dict[str, JsonValue]:
     }
 
 
-def _gate_record(gate: MetricGate) -> dict[str, JsonValue]:
-    return {
+def _gate_record(gate: MetricGate, *, with_min_cases: bool) -> dict[str, JsonValue]:
+    record: dict[str, JsonValue] = {
         "allowed_regression": gate.allowed_regression,
         "direction": gate.direction.value,
         "metric": gate.metric,
         "slice": gate.slice,
         "threshold": gate.threshold,
     }
+    if with_min_cases:
+        record["min_cases"] = gate.min_cases
+    return record
 
 
 def _evaluator_key(evaluator: SuiteEvaluator) -> tuple[ArtifactKind, str, int]:
@@ -135,12 +138,18 @@ def suite_content(
     ordered_gates = sorted(gates, key=_gate_key)
     slice_records: list[JsonValue] = []
     slice_records.extend(ordered_slices)
+    # Suites without a case floor keep their v1 envelope and historical digest.
+    with_min_cases = any(gate.min_cases is not None for gate in ordered_gates)
     return {
         "dataset": _artifact_record(dataset),
-        "digest_schema": "evaluation-suite/v1",
+        "digest_schema": (
+            "evaluation-suite/v2" if with_min_cases else "evaluation-suite/v1"
+        ),
         "evaluators": [_evaluator_record(item) for item in ordered_evaluators],
         "execution": _execution_record(execution),
-        "gates": [_gate_record(item) for item in ordered_gates],
+        "gates": [
+            _gate_record(item, with_min_cases=with_min_cases) for item in ordered_gates
+        ],
         "slices": slice_records,
     }
 

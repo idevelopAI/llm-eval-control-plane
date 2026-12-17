@@ -64,6 +64,7 @@ from llm_eval_control_plane.domain.control_plane import (
 from llm_eval_control_plane.domain.datasets import DatasetVersion, EvaluationCase
 from llm_eval_control_plane.domain.evaluation import (
     EvaluationSpec,
+    GateMinCases,
     MetricDirection,
     MetricGate,
     MetricName,
@@ -484,6 +485,7 @@ class SuiteGateInput(ApiModel):
     threshold: Annotated[FiniteFloat, Field(strict=True)]
     allowed_regression: Annotated[FiniteFloat, Field(strict=True, ge=0)] = 0
     slice: SliceInput | None = None
+    min_cases: GateMinCases | None = None
 
     def to_domain(self) -> MetricGate:
         return MetricGate.model_validate(self.model_dump())

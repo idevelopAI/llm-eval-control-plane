@@ -19,6 +19,7 @@ from llm_eval_control_plane.domain import (
     EvaluationSpec,
     EvaluationSuiteVersion,
     GateCaseComparison,
+    GateEvidence,
     GateFailureCode,
     GateResult,
     GateStatus,
@@ -29,6 +30,7 @@ from llm_eval_control_plane.domain import (
     RunResult,
     ScoredObservation,
     SkippedObservation,
+    gate_case_deltas,
 )
 from llm_eval_control_plane.domain.datasets import SliceLabel
 
@@ -131,9 +133,27 @@ def compare_runs(
             direction=gate.direction,
             allowed_regression=gate.allowed_regression,
         )
+        gate_cases = tuple(
+            _compare_case(
+                case=case,
+                metric=gate.metric,
+                slice_name=gate.slice,
+                direction=gate.direction,
+                threshold=gate.threshold,
+                baseline=_case_value(baseline_cases[case.case_id], gate.metric),
+                candidate=_case_value(candidate_cases[case.case_id], gate.metric),
+            )
+            for case in _cases_in_scope(dataset.cases, gate.slice)
+        )
+        case_comparisons.extend(gate_cases)
+        evidence_sufficient = gate.min_cases is None or (
+            min(aggregate.baseline.scored, aggregate.candidate.scored) >= gate.min_cases
+        )
         failure_codes: list[GateFailureCode] = []
         if not coverage_passed:
             failure_codes.append(GateFailureCode.COVERAGE)
+        if not evidence_sufficient:
+            failure_codes.append(GateFailureCode.INSUFFICIENT_EVIDENCE)
         if not threshold_passed:
             failure_codes.append(GateFailureCode.THRESHOLD)
         if not regression_passed:
@@ -145,7 +165,13 @@ def compare_runs(
                 direction=gate.direction,
                 threshold=gate.threshold,
                 allowed_regression=gate.allowed_regression,
+                min_cases=gate.min_cases,
                 aggregate=aggregate,
+                evidence=GateEvidence.from_deltas(
+                    gate_case_deltas(
+                        gate_cases, metric=gate.metric, slice_name=gate.slice
+                    )
+                ),
                 coverage_passed=coverage_passed,
                 threshold_passed=threshold_passed,
                 regression_passed=regression_passed,
@@ -153,20 +179,6 @@ def compare_runs(
                 failure_codes=tuple(failure_codes),
             )
         )
-        for case in _cases_in_scope(dataset.cases, gate.slice):
-            baseline_value = _case_value(baseline_cases[case.case_id], gate.metric)
-            candidate_value = _case_value(candidate_cases[case.case_id], gate.metric)
-            case_comparisons.append(
-                _compare_case(
-                    case=case,
-                    metric=gate.metric,
-                    slice_name=gate.slice,
-                    direction=gate.direction,
-                    threshold=gate.threshold,
-                    baseline=baseline_value,
-                    candidate=candidate_value,
-                )
-            )
 
     # Input validation above requires a stored-evidence baseline.
     assert spec.baseline is not None  # noqa: S101

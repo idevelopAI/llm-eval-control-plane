@@ -3,7 +3,14 @@
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, FiniteFloat, NonNegativeFloat, model_validator
+from pydantic import (
+    Field,
+    FiniteFloat,
+    NonNegativeFloat,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from llm_eval_control_plane.domain.artifacts import (
     ArtifactKind,
@@ -12,6 +19,11 @@ from llm_eval_control_plane.domain.artifacts import (
 )
 from llm_eval_control_plane.domain.datasets import SliceLabel
 from llm_eval_control_plane.domain.models import FrozenModel
+
+MAX_GATE_MIN_CASES = 1_000
+"""Matches the dataset case bound; a larger floor could never be met."""
+
+GateMinCases = Annotated[int, Field(strict=True, ge=1, le=MAX_GATE_MIN_CASES)]
 
 MetricName = Annotated[
     str,
@@ -38,6 +50,18 @@ class MetricGate(FrozenModel):
     direction: MetricDirection
     threshold: FiniteFloat
     allowed_regression: NonNegativeFloat = 0.0
+    min_cases: GateMinCases | None = None
+
+    # A return annotation would replace the model's serialization JSON Schema.
+    @model_serializer(mode="wrap")
+    def serialize_gate(  # type: ignore[no-untyped-def]
+        self, handler: SerializerFunctionWrapHandler
+    ):
+        """Keep historical gate documents byte-compatible without a case floor."""
+        record: dict[str, object] = handler(self)
+        if self.min_cases is None:
+            record.pop("min_cases", None)
+        return record
 
 
 class EvaluationSpec(FrozenModel):

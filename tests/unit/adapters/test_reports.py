@@ -12,6 +12,7 @@ from llm_eval_control_plane.domain import (
     ComparisonValue,
     ComparisonValueStatus,
     GateCaseComparison,
+    GateEvidence,
     GateFailureCode,
     GateResult,
     GateStatus,
@@ -36,7 +37,9 @@ CANDIDATE = ref(ArtifactKind.TARGET, "target", 2, "b")
 EVALUATOR = ref(ArtifactKind.EVALUATOR, "exact", 1, "e")
 
 
-def decision(*, passed: bool = False) -> ReleaseDecision:
+def decision(
+    *, passed: bool = False, min_cases: int | None = None, evidence: bool = False
+) -> ReleaseDecision:
     candidate_mean = 1.0 if passed else 0.9
     aggregate = AggregateComparison(
         metric="quality.exact_match",
@@ -64,7 +67,13 @@ def decision(*, passed: bool = False) -> ReleaseDecision:
         direction=MetricDirection.HIGHER_IS_BETTER,
         threshold=0.9,
         allowed_regression=0.05,
+        min_cases=min_cases,
         aggregate=aggregate,
+        evidence=(
+            GateEvidence.from_deltas((0.0 if passed else -1.0,))
+            if evidence or min_cases is not None
+            else None
+        ),
         coverage_passed=True,
         threshold_passed=True,
         regression_passed=passed,
@@ -153,6 +162,26 @@ def test_junit_report_maps_each_failed_gate_to_a_test_failure() -> None:
     )
     assert passed.attrib["failures"] == "0"
     assert passed.find("./testcase/failure") is None
+
+
+def test_reports_add_evidence_strength_only_when_recorded() -> None:
+    legacy = render_report(decision(), ReportFormat.MARKDOWN)
+    assert "Evidence strength" not in legacy
+    assert "paired_cases" not in render_report(decision(), ReportFormat.JUNIT)
+
+    report = render_report(decision(min_cases=5), ReportFormat.MARKDOWN)
+    assert "## Evidence strength by gate" in report
+    assert "| quality.exact_match | language/en | 1 | 5 | — |" in report
+    unfloored = render_report(decision(evidence=True), ReportFormat.MARKDOWN)
+    assert "| quality.exact_match | language/en | 1 | — | — |" in unfloored
+
+    failure = ElementTree.fromstring(
+        render_report(decision(min_cases=5), ReportFormat.JUNIT)
+    ).find("./testcase/failure")
+    assert failure is not None
+    assert (failure.text or "").endswith(
+        "; paired_cases=1; delta_95_range=—; min_cases=5"
+    )
 
 
 def test_unknown_report_format_fails_safely() -> None:

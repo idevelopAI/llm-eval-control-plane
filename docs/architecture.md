@@ -28,6 +28,12 @@ complete target identity and directed target pairs, and opens historical gate
 review. A separate explicit comparison form is defined in
 [ADR 0013](adr/0013-local-comparison-submission.md).
 
+[ADR 0016](adr/0016-gate-evidence-strength.md) adds descriptive evidence
+strength to every new gate result, a paired case count and an approximate 95%
+range for the mean case delta, and an optional per-gate `min_cases` floor that
+fails closed with `insufficient_evidence`. Both are computed with
+platform-independent arithmetic so decision digests stay reproducible.
+
 ## Architectural style
 
 The default production build exports static HTML, JavaScript, CSS, and local

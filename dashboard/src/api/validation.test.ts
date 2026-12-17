@@ -31,3 +31,46 @@ describe('optional suite evidence provenance', () => {
     expect(isReleaseDecision({ ...releaseDecision, suite: invalid })).toBe(false);
   });
 });
+
+describe('gate evidence strength', () => {
+  const [gate] = releaseDecision.gates;
+  const evidence = {
+    confidence_level: 0.95,
+    delta_interval: { lower: -0.42, upper: 0.17 },
+    paired_cases: 8,
+  };
+  const withGate = (update: Record<string, unknown>) => ({
+    ...releaseDecision,
+    gates: [{ ...gate, ...update }],
+  });
+
+  it('accepts historical gates and gates with evidence and a case floor', () => {
+    expect(isReleaseDecision(withGate({ evidence }))).toBe(true);
+    expect(isReleaseDecision(withGate({ evidence: null, min_cases: null }))).toBe(true);
+    expect(
+      isReleaseDecision(
+        withGate({
+          evidence: { confidence_level: 0.95, paired_cases: 1 },
+          failure_codes: ['insufficient_evidence', 'threshold', 'regression'],
+          min_cases: 5,
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    { evidence: { ...evidence, confidence_level: 0.9 } },
+    { evidence: { ...evidence, delta_interval: null } },
+    { evidence: { ...evidence, delta_interval: { lower: 1, upper: 0 } } },
+    { evidence: { ...evidence, paired_cases: 1 } },
+    { evidence: { ...evidence, paired_cases: -1 } },
+    { evidence: { ...evidence, cases: ['private'] } },
+    { evidence: 'strong' },
+    { min_cases: 0 },
+    { min_cases: 1001 },
+    { min_cases: 2.5 },
+    { failure_codes: ['not_enough'] },
+  ])('rejects malformed gate evidence: %j', (invalid) => {
+    expect(isReleaseDecision(withGate(invalid))).toBe(false);
+  });
+});

@@ -73,7 +73,7 @@ describe('public synthetic fixture safety contract', () => {
 
     expect(serializePublicFixture(reordered)).toBe(canonical);
     expect(digest).toBe(
-      '180fd5849e8832b8a047efbc8107b504de64ce0f626ae2bb965da771b4bd9a9a',
+      'c1a1a4c4ea3055cdd5180fadcc0158cfc38058ec69ea0d495895c05eeeb626ac',
     );
   });
 

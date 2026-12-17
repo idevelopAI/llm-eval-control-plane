@@ -615,6 +615,16 @@ export interface components {
             incomparable: number;
             statistics: components["schemas"]["QuantileSummaryResponse"];
         };
+        /**
+         * DeltaInterval
+         * @description Approximate confidence bounds for a mean candidate-minus-baseline delta.
+         */
+        DeltaInterval: {
+            /** Lower */
+            lower: number;
+            /** Upper */
+            upper: number;
+        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Location */
@@ -677,11 +687,25 @@ export interface components {
          */
         ExecutionMode: "offline_deterministic_fixture" | "offline_mock" | "live";
         /**
+         * GateEvidence
+         * @description Descriptive strength of the paired case evidence behind one gate.
+         */
+        GateEvidence: {
+            /**
+             * Confidence Level
+             * @default 0.95
+             */
+            confidence_level: number;
+            delta_interval?: components["schemas"]["DeltaInterval"] | null;
+            /** Paired Cases */
+            paired_cases: number;
+        };
+        /**
          * GateFailureCode
          * @description Stable reason a release gate did not pass.
          * @enum {string}
          */
-        GateFailureCode: "coverage" | "threshold" | "regression";
+        GateFailureCode: "coverage" | "insufficient_evidence" | "threshold" | "regression";
         /**
          * GateResult
          * @description Deterministic decision evidence for one configured gate.
@@ -696,6 +720,7 @@ export interface components {
             /** Coverage Passed */
             coverage_passed: boolean;
             direction: components["schemas"]["MetricDirection"];
+            evidence?: components["schemas"]["GateEvidence"] | null;
             /**
              * Failure Codes
              * @default []
@@ -703,6 +728,8 @@ export interface components {
             failure_codes: components["schemas"]["GateFailureCode"][];
             /** Metric */
             metric: string;
+            /** Min Cases */
+            min_cases?: number | null;
             /** Regression Passed */
             regression_passed: boolean;
             /** Slice */
@@ -901,6 +928,8 @@ export interface components {
             direction: components["schemas"]["MetricDirection"];
             /** Metric */
             metric: string;
+            /** Min Cases */
+            min_cases?: number | null;
             /** Slice */
             slice?: string | null;
             /** Threshold */
@@ -1402,6 +1431,8 @@ export interface components {
             direction: components["schemas"]["MetricDirection"];
             /** Metric */
             metric: string;
+            /** Min Cases */
+            min_cases?: number | null;
             /** Slice */
             slice?: string | null;
             /** Threshold */

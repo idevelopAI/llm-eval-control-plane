@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import ReleaseOverview from './release-overview';
+import ReleaseOverview, { ReleaseOverviewView } from './release-overview';
+import { demoDashboardModel } from '@/src/features/release-decisions/demo-release';
 
 describe('ReleaseOverview', () => {
   it('makes the seeded regression understandable from the first view', () => {
@@ -44,7 +45,18 @@ describe('ReleaseOverview', () => {
       screen.getByText('synthetic-public-case-refusal-de-001'),
     ).toBeTruthy();
     expect(
-      screen.getByText('Small sample · descriptive result'),
+      screen.getByText(
+        (_content, element) =>
+          element?.matches('.coverage-cell em') === true &&
+          element.textContent === 'Small sample · each case is 12.5% of the mean',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.matches('.delta-range') === true &&
+          element.textContent === '95% range −0.421 to +0.171',
+      ),
     ).toBeTruthy();
     expect(
       screen.getByRole('table', {
@@ -148,5 +160,31 @@ describe('ReleaseOverview', () => {
     });
 
     expect(results.violations).toEqual([]);
+  });
+});
+
+describe('gate evidence strength', () => {
+  it('names a case-floor failure and the floor itself', () => {
+    const [first, ...rest] = demoDashboardModel.gates;
+    const floored = {
+      ...first,
+      gate: {
+        ...first.gate,
+        failure_codes: ['insufficient_evidence', 'threshold', 'regression'],
+        min_cases: 12,
+      },
+    } as (typeof demoDashboardModel.gates)[number];
+    render(
+      <ReleaseOverviewView
+        model={{ ...demoDashboardModel, gates: [floored, ...rest] }}
+        onSelectGate={() => undefined}
+        sourceLabel="Live"
+      />,
+    );
+
+    const row = document.querySelector('.gate-row.is-failed');
+    expect(row?.textContent).toContain('not enough cases');
+    expect(row?.textContent).toContain('threshold failed');
+    expect(row?.textContent).toContain('Needs at least 12 scored cases');
   });
 });

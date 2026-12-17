@@ -12,6 +12,13 @@ safe for a public example environment and is always labeled as synthetic data.
 Its report downloads are static files in `public/reports/`, rendered from the
 README quickstart by `uv run python scripts/export_demo_reports.py` (`--check`
 verifies them); a Python test fails when they drift from the CLI's output.
+The fixture's gate values, including each gate's evidence strength, mirror the
+committed JSON report, and `demo-report-drift.test.ts` fails when they differ.
+
+Each gate row shows an approximate 95% range for its delta under the delta
+value. Gates with fewer than 20 scored cases also say how much of the mean one
+case is, and a gate with a `min_cases` floor names it. Decisions recorded before
+gate evidence existed show neither value.
 
 In both modes the address is a shareable link. It keeps the decision, selected
 gate, and slice lens in the query string and the section in the hash, for

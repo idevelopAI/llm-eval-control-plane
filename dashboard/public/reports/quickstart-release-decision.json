@@ -3184,7 +3184,7 @@
     "name": "release-gate/offline",
     "revision": 1
   },
-  "decision_digest": "sha256:abbc25e02d8ebd7c1fcd3ba8d7182c709982bf2ac05d919101ff24766ddbc92f",
+  "decision_digest": "sha256:9f2fba2f56b7411348ae77c805f62809d517246372ede3473f15fa097ed5c5da",
   "execution_mode": "offline_mock",
   "gates": [
     {
@@ -3216,6 +3216,14 @@
       "allowed_regression": 0.0,
       "coverage_passed": true,
       "direction": "lower_is_better",
+      "evidence": {
+        "confidence_level": 0.95,
+        "delta_interval": {
+          "lower": 0.0,
+          "upper": 0.0
+        },
+        "paired_cases": 40
+      },
       "failure_codes": [],
       "metric": "performance.latency_ms",
       "regression_passed": true,
@@ -3253,6 +3261,14 @@
       "allowed_regression": 0.05,
       "coverage_passed": true,
       "direction": "higher_is_better",
+      "evidence": {
+        "confidence_level": 0.95,
+        "delta_interval": {
+          "lower": -0.12058750111249174,
+          "upper": 0.020587501112491732
+        },
+        "paired_cases": 40
+      },
       "failure_codes": [],
       "metric": "quality.exact_match",
       "regression_passed": true,
@@ -3290,6 +3306,14 @@
       "allowed_regression": 0.05,
       "coverage_passed": true,
       "direction": "higher_is_better",
+      "evidence": {
+        "confidence_level": 0.95,
+        "delta_interval": {
+          "lower": -0.15465,
+          "upper": 0.05464999999999999
+        },
+        "paired_cases": 20
+      },
       "failure_codes": [],
       "metric": "quality.exact_match",
       "regression_passed": true,
@@ -3327,6 +3351,14 @@
       "allowed_regression": 0.0,
       "coverage_passed": true,
       "direction": "higher_is_better",
+      "evidence": {
+        "confidence_level": 0.95,
+        "delta_interval": {
+          "lower": -0.420625,
+          "upper": 0.17062500000000003
+        },
+        "paired_cases": 8
+      },
       "failure_codes": [
         "threshold",
         "regression"
