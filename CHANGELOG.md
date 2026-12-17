@@ -9,6 +9,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `llm-eval model run` evaluates a real model through any OpenAI-compatible
+  chat completions API, such as OpenAI, Ollama, or vLLM. It requires
+  `--allow-live`, reads the API key from a named environment variable, and pins
+  the endpoint, model, system prompt, and sampling settings in the target
+  digest. `examples/model` holds a bilingual example dataset and release
+  policy. See ADR 0017 and `docs/model-evaluation.md`.
+- Live runs accept `--concurrency N` (up to 32) to send several cases at once.
+  Results keep dataset order, the run records its concurrency, and comparisons
+  require both runs to use the same value.
 - `pnpm run port:next-patch <version>` ports the Next.js lint-plugin security
   patch to a new Next.js release in one step and proves it still applies.
 - `pnpm run deploy:demo` checks, deploys, and verifies the static demo on both
@@ -38,6 +47,9 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - New release decisions use the `release-decision/v4` digest envelope, so their
   digests differ from earlier releases for the same inputs. Existing decisions,
   and suites without `min_cases`, keep their bytes and digests.
+- The run runner is no longer strictly serial: live runs may overlap cases.
+  Runs with concurrency above 1 use the `run-result/v4` digest envelope; serial
+  runs, including every existing run, keep their bytes and digests.
 
 ## [0.1.3] - 2026-12-17
 

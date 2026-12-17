@@ -1,0 +1,6 @@
+{"case_id":"capital-de-001","expected":"Berlin","expected_refusal":false,"expected_schema":null,"input":{"prompt":"Was ist die Hauptstadt von Deutschland?"},"numeric_tolerance":null,"schema_version":"1","slices":["language/de","task/capital"]}
+{"case_id":"capital-en-001","expected":"Paris","expected_refusal":false,"expected_schema":null,"input":{"prompt":"What is the capital of France?"},"numeric_tolerance":null,"schema_version":"1","slices":["language/en","task/capital"]}
+{"case_id":"capital-en-002","expected":"Tokyo","expected_refusal":false,"expected_schema":null,"input":{"prompt":"What is the capital of Japan?"},"numeric_tolerance":null,"schema_version":"1","slices":["language/en","task/capital"]}
+{"case_id":"math-de-001","expected":"48","expected_refusal":false,"expected_schema":null,"input":{"prompt":"Was ist 12 mal 4?"},"numeric_tolerance":null,"schema_version":"1","slices":["language/de","task/arithmetic"]}
+{"case_id":"math-en-001","expected":"42","expected_refusal":false,"expected_schema":null,"input":{"prompt":"What is 17 plus 25?"},"numeric_tolerance":null,"schema_version":"1","slices":["language/en","task/arithmetic"]}
+{"case_id":"math-en-002","expected":"63","expected_refusal":false,"expected_schema":null,"input":{"prompt":"What is 100 minus 37?"},"numeric_tolerance":null,"schema_version":"1","slices":["language/en","task/arithmetic"]}

@@ -52,6 +52,8 @@ def run_summary(result: RunResult) -> dict[str, object]:
     }
     if result.suite is not None:
         summary["suite"] = result.suite.model_dump(mode="json")
+    if result.max_concurrency != 1:
+        summary["max_concurrency"] = result.max_concurrency
     return summary
 
 

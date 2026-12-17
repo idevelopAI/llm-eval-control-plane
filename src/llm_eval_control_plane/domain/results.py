@@ -11,6 +11,7 @@ from pydantic import (
     NonNegativeInt,
     PositiveInt,
     SerializerFunctionWrapHandler,
+    StrictInt,
     model_serializer,
     model_validator,
 )
@@ -143,6 +144,10 @@ class ExecutionMode(StrEnum):
     LIVE = "live"
 
 
+MAX_RUN_CONCURRENCY = 32
+RunConcurrency = Annotated[StrictInt, Field(ge=1, le=MAX_RUN_CONCURRENCY)]
+
+
 def _artifact_record(artifact: ArtifactRef) -> dict[str, JsonValue]:
     return {
         "digest": artifact.digest,
@@ -232,6 +237,7 @@ def calculate_run_digest(
     metrics: tuple[MetricSummary, ...],
     execution_mode: ExecutionMode = ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE,
     suite: ArtifactRef | None = None,
+    max_concurrency: int = 1,
 ) -> str:
     """Hash the stable run content projection, excluding the caller's run ID."""
     record: dict[str, JsonValue] = {
@@ -242,7 +248,13 @@ def calculate_run_digest(
         "metrics": [_summary_record(summary) for summary in metrics],
         "target": _artifact_record(target),
     }
-    if suite is not None:
+    if max_concurrency != 1:
+        record["digest_schema"] = "run-result/v4"
+        record["execution_mode"] = execution_mode.value
+        record["max_concurrency"] = max_concurrency
+        if suite is not None:
+            record["suite"] = _artifact_record(suite)
+    elif suite is not None:
         record["digest_schema"] = "run-result/v3"
         record["execution_mode"] = execution_mode.value
         record["suite"] = _artifact_record(suite)
@@ -259,6 +271,7 @@ class RunResult(FrozenModel):
     status: RunStatus
     execution_mode: ExecutionMode = ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE
     suite: ArtifactRef | None = None
+    max_concurrency: RunConcurrency = 1
     dataset: ArtifactRef
     target: ArtifactRef
     evaluators: Annotated[tuple[ArtifactRef, ...], Field(min_length=1)]
@@ -271,10 +284,12 @@ class RunResult(FrozenModel):
     def serialize_result(  # type: ignore[no-untyped-def]
         self, handler: SerializerFunctionWrapHandler
     ):
-        """Preserve the stored representation of evidence without a suite pin."""
+        """Preserve the stored representation of serial evidence without a suite."""
         record: dict[str, object] = handler(self)
         if self.suite is None:
             record.pop("suite", None)
+        if self.max_concurrency == 1:
+            record.pop("max_concurrency", None)
         return record
 
     @model_validator(mode="after")
@@ -287,6 +302,11 @@ class RunResult(FrozenModel):
             self.suite.kind is not ArtifactKind.SUITE or self.suite.digest is None
         ):
             raise ValueError("run suite must be a resolved suite artifact")
+        if self.max_concurrency != 1:
+            if self.execution_mode is not ExecutionMode.LIVE:
+                raise ValueError("concurrent runs require live execution")
+            if self.suite is not None:
+                raise ValueError("suite runs execute serially")
         if any(
             evaluator.kind is not ArtifactKind.EVALUATOR or evaluator.digest is None
             for evaluator in self.evaluators
@@ -324,6 +344,7 @@ class RunResult(FrozenModel):
             metrics=self.metrics,
             execution_mode=self.execution_mode,
             suite=self.suite,
+            max_concurrency=self.max_concurrency,
         )
         if self.result_digest != expected_digest:
             raise ValueError("run result digest does not match canonical content")
@@ -341,6 +362,7 @@ class RunResult(FrozenModel):
         metrics: tuple[MetricSummary, ...],
         execution_mode: ExecutionMode = ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE,
         suite: ArtifactRef | None = None,
+        max_concurrency: int = 1,
     ) -> RunResult:
         """Create a sorted, content-addressed complete result."""
         ordered_evaluators = tuple(
@@ -363,6 +385,7 @@ class RunResult(FrozenModel):
             status=status,
             execution_mode=execution_mode,
             suite=suite,
+            max_concurrency=max_concurrency,
             dataset=dataset,
             target=target,
             evaluators=ordered_evaluators,
@@ -376,5 +399,6 @@ class RunResult(FrozenModel):
                 metrics=ordered_metrics,
                 execution_mode=execution_mode,
                 suite=suite,
+                max_concurrency=max_concurrency,
             ),
         )

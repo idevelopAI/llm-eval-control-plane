@@ -1,0 +1,41 @@
+{
+  "schema_version": "1",
+  "name": "model-release-policy",
+  "dataset": {
+    "kind": "dataset",
+    "name": "model-eval",
+    "revision": 1,
+    "digest": "sha256:94331e42a8b39195aa74a7f2611c8bfe09cfa8b73509b13192c140ddb87ad6e4"
+  },
+  "baseline": {
+    "kind": "target",
+    "name": "model/release",
+    "revision": 1
+  },
+  "candidate": {
+    "kind": "target",
+    "name": "model/release",
+    "revision": 2
+  },
+  "gates": [
+    {
+      "metric": "quality.normalized_match",
+      "direction": "higher_is_better",
+      "threshold": 0.8,
+      "allowed_regression": 0.2
+    },
+    {
+      "metric": "quality.normalized_match",
+      "slice": "language/de",
+      "direction": "higher_is_better",
+      "threshold": 0.5,
+      "allowed_regression": 0.0
+    },
+    {
+      "metric": "performance.latency_ms",
+      "direction": "lower_is_better",
+      "threshold": 10000,
+      "allowed_regression": 2000
+    }
+  ]
+}
