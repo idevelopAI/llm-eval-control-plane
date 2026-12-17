@@ -7,7 +7,7 @@ allowBuilds:
 overrides:
   # The exact-version patch removes optional root globs, not Next lint rules.
   # Remove this override with that patch once the upstream chain is safe.
-  '@next/eslint-plugin-next@16.4.6>fast-glob': '-'
+  '@next/eslint-plugin-next@16.5.0>fast-glob': '-'
   # GHSA-rgj7-g3m4-5g8c and GHSA-wq5f-xc86-pv6w.
   'sharp@>=0.35.0 <0.35.5': 0.35.5
   # GHSA-2883-xcg3-v3hh.
@@ -21,16 +21,17 @@ overrides:
   'brace-expansion@>=5.0.0 <5.0.12': 5.0.12
   # GHSA-mrhx-c7xc-m3w5.
   'zod@>=4.0.0 <4.6.6': 4.6.6
-  # GHSA-g3hv-75wg-m249. No patched 10.x exists; the TypeScript ESLint parser
-  # still requests ^10, so its lint run is the compatibility check.
-  'minimatch@>=7.0.0 <11.0.1': 11.0.5
-# Advisories GitHub has withdrawn but npm's audit service still reports. Each
-# entry is one withdrawn advisory, never a real finding; remove it as soon as
-# `pnpm audit` stops reporting it without the entry.
-auditConfig:
-  ignoreGhsas:
-    # picomatch <=4.0.7: withdrawn by GitHub on 2026-11-18 and no fixed release
-    # exists. See https://github.com/advisories/GHSA-fc5q-39xc-vjpf.
-    - GHSA-fc5q-39xc-vjpf
+  # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4,
+  # GHSA-hqmv-qgp3-jx75, and GHSA-3924-r96c-gp9w. No patched 10.x exists; the
+  # TypeScript ESLint parser still requests ^10, so its lint run is the
+  # compatibility check.
+  'minimatch@>=7.0.0 <11.0.10': 11.0.13
+  # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, and GHSA-w3gc-668g-rf8f.
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
+  # GHSA-6jpm-p5cq-9q44.
+  'terser@>=5.0.0 <5.51.3': 5.51.3
+  # GHSA-rfgr-cjwv-66j6. Preserve each installed major.
+  'semver@>=6.0.0 <6.3.2': 6.3.2
+  'semver@>=7.0.0 <7.8.6': 7.8.6
 patchedDependencies:
-  '@next/eslint-plugin-next@16.4.6': patches/@next__eslint-plugin-next@16.4.6.patch
+  '@next/eslint-plugin-next@16.5.0': patches/@next__eslint-plugin-next@16.5.0.patch

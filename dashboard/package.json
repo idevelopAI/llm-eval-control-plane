@@ -24,9 +24,9 @@
     "check": "pnpm run api:check && pnpm run test:lint-toolchain && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:static && pnpm run build && pnpm run smoke:public && pnpm run smoke:dev"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "5.3.0",
-    "@fontsource/ibm-plex-mono": "5.3.0",
-    "next": "16.4.6",
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "next": "16.5.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -34,19 +34,19 @@
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/react": "16.3.3",
-    "@testing-library/user-event": "14.6.10",
-    "@types/node": "22.20.5",
-    "@types/react": "19.3.0",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "axe-core": "4.14.0",
+    "axe-core": "4.14.1",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.4.6",
-    "jsdom": "31.0.1",
+    "eslint-config-next": "16.5.0",
+    "jsdom": "31.3.0",
     "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "8.3.8",
-    "vitest": "5.1.0"
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   },
   "type": "module"
 }

@@ -2,7 +2,7 @@
 
 The dashboard uses one ESLint working directory (`dashboard/`), not Next.js's
 optional `settings.next.rootDir` monorepo discovery. The exact-version patch for
-`@next/eslint-plugin-next@16.4.6` removes that unused glob-discovery code and its
+`@next/eslint-plugin-next@16.5.0` removes that unused glob-discovery code and its
 only `fast-glob` import. The scoped override removes the now-unused dependency,
 including its `micromatch > braces` chain, from the installed graph.
 
@@ -31,7 +31,7 @@ behavior while retaining the lint-diagnostic checks. Regenerate the lockfile,
 perform a fresh frozen installation, and run the full audit and dashboard checks.
 
 If the upstream chain is still affected, explicitly review and port this small
-patch to the new exact plugin version. Versions 16.4.5 and 16.4.6 still pin
+patch to the new exact plugin version. Versions 16.4.5, 16.4.6, and 16.5.0 still pin
 `fast-glob` 3.3.1, so the patch was ported unchanged from 16.4.2 each time;
 pnpm verified that it applies, and `test:lint-toolchain` checks the result.
 
