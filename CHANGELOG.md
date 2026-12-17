@@ -19,6 +19,23 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   8.3.8, `@testing-library/user-event` 14.6.10, and jsdom 31.0.1. The
   lint-plugin `fast-glob` security patch and its override are ported to
   `@next/eslint-plugin-next` 16.4.6.
+- Updated Python dependencies: FastAPI 0.165.2, httpx 0.29.0, OpenTelemetry
+  1.46.1, pydantic 2.14.4, Ruff 0.17.6, SQLAlchemy 2.1.10, sqlglot 30.38.0
+  (upper bound widened to `<30.39`), Typer 0.29.3, and uvicorn 0.55.0.
+- Updated dashboard dependencies: Next.js and `eslint-config-next` 16.5.0,
+  Vite 8.4.2, Vitest 5.1.2, jsdom 31.3.0, axe-core 4.14.1,
+  `@testing-library/user-event` 14.6.15, and the IBM Plex fonts. The lint-plugin
+  security patch is ported to `@next/eslint-plugin-next` 16.5.0.
+- Updated the `astral-sh/uv` container image to 0.13.10, `astral-sh/setup-uv`
+  to 10.4.2, and the CodeQL actions.
+
+### Security
+
+- Required `filelock` 4.3.0 or later for the December 2026 advisory set that
+  failed the scheduled Security Gate; the lockfile resolves 4.6.1.
+- Added dashboard floors for `cross-spawn` 7.1.1, `minimatch` 11.0.13, `terser`
+  5.51.3, and `semver` 6.3.2 / 7.8.6, and removed the `picomatch` audit
+  exception, which npm no longer reports.
 
 ## [0.1.2] - 2026-11-18
 
