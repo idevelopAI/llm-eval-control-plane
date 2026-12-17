@@ -34,6 +34,12 @@ range for the mean case delta, and an optional per-gate `min_cases` floor that
 fails closed with `insufficient_evidence`. Both are computed with
 platform-independent arithmetic so decision digests stay reproducible.
 
+[ADR 0017](adr/0017-live-model-target-and-concurrent-runs.md) adds an opt-in
+target for OpenAI-compatible chat APIs, reachable only through
+`llm-eval model run --allow-live`, and lets live unpinned runs invoke up to 32
+cases at once. A run records its concurrency when it is above 1, and
+comparisons require both runs to use the same value.
+
 ## Architectural style
 
 The default production build exports static HTML, JavaScript, CSS, and local
@@ -143,7 +149,7 @@ src/llm_eval_control_plane/
 │   └── settings.py       # bounded database, auth-file, and server configuration
 ├── application/
 │   ├── ports.py           # target, evaluator, and run-repository protocols
-│   ├── runner.py          # serial in-process orchestration and aggregation
+│   ├── runner.py          # in-process orchestration, bounded live concurrency
 │   ├── comparison.py      # alignment, slice aggregation, and gate decisions
 │   ├── control_plane.py   # enqueue/read service, executor and repository protocols
 │   ├── dashboard.py       # fixed content-free release analytics
@@ -725,7 +731,11 @@ submission remains authoritative on replay.
   `--confirm-synthetic-database`. Its API key and replay DSN are loaded from
   named environment variables; their values are excluded from artifact
   identities, summaries, and failures.
-- Live URLs must be credential-free HTTPS origins. Redirects and proxy
+- Live model runs (`llm-eval model run`) require `--allow-live`, send case
+  inputs to the operator-named OpenAI-compatible endpoint, and read an optional
+  API key from a named environment variable at call time. Only the CLI
+  constructs this target; the API, workers, and dashboard never do.
+- Live URLs must be credential-free HTTPS URLs. Redirects and proxy
   environment inheritance are disabled, TLS is verified, and request time and
   response size are bounded. Plain HTTP is an explicit loopback-only exception.
 - Default CLI output contains bounded identifiers, digests, counts, metrics, and
@@ -737,6 +747,9 @@ submission remains authoritative on replay.
 - DataBridge run artifacts retain generated SQL but not provider answers,
   returned rows/columns, request IDs, or provider timings. The artifact store is
   therefore still sensitive.
+- Live model run artifacts retain the assistant reply, which is the evaluated
+  output, but not refusal text, request IDs, model fingerprints, headers,
+  timings, or error bodies.
 - The HTTP API authenticates strict bearer credentials against digest-only
   configuration, authorizes a bounded operation scope, and requires the exact
   configured `X-Project-ID` before parsing a protected request body. One

@@ -1,7 +1,8 @@
-"""Serial, in-process evaluation orchestration with sanitized failures."""
+"""In-process evaluation orchestration with sanitized failures."""
 
 from __future__ import annotations
 
+import asyncio
 import math
 import time
 from collections.abc import Callable
@@ -19,12 +20,14 @@ from llm_eval_control_plane.domain import (
     CaseResultStatus,
     DatasetVersion,
     ErrorObservation,
+    EvaluationCase,
     EvaluationSuiteVersion,
     ExecutionFailure,
     ExecutionMode,
     FailureCode,
     FailureStage,
     MetricSummary,
+    RunConcurrency,
     RunResult,
     ScoredObservation,
     SkippedObservation,
@@ -33,6 +36,7 @@ from llm_eval_control_plane.domain import (
     TargetResponse,
 )
 from llm_eval_control_plane.domain.execution import MetricObservation
+from llm_eval_control_plane.domain.results import MAX_RUN_CONCURRENCY
 
 Clock = Callable[[], float]
 
@@ -42,7 +46,7 @@ class RunnerConfigurationError(ValueError):
 
 
 class InProcessRunner:
-    """Run one claimed dataset serially within the current process."""
+    """Run one dataset within the current process, serially by default."""
 
     def __init__(self, *, clock: Clock = time.perf_counter) -> None:
         self._clock = clock
@@ -62,9 +66,17 @@ class InProcessRunner:
         evaluators: tuple[EvaluatorPort, ...],
         execution_mode: ExecutionMode = ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE,
         suite: EvaluationSuiteVersion | None = None,
+        max_concurrency: RunConcurrency = 1,
     ) -> RunResult:
-        """Execute every case and return a complete immutable result."""
+        """Execute every case and return a complete immutable result.
+
+        Live runs may invoke up to ``max_concurrency`` cases at once. Results
+        keep dataset order, and the run records the concurrency it used.
+        """
         ordered_evaluators = self._validate_plan(target, evaluators)
+        concurrency = self._validated_concurrency(
+            max_concurrency, execution_mode=execution_mode, suite=suite
+        )
         if suite is not None:
             self._validate_suite(
                 suite=suite,
@@ -72,121 +84,25 @@ class InProcessRunner:
                 evaluators=ordered_evaluators,
                 execution_mode=execution_mode,
             )
-        case_results: list[CaseResult] = []
-        for case in dataset.cases:
-            request = TargetRequest(case_id=case.case_id, input=case.input)
-            started = self._clock()
+        if concurrency == 1:
+            case_results = [
+                await self._run_case(case, target, ordered_evaluators)
+                for case in dataset.cases
+            ]
+        else:
+            limit = asyncio.Semaphore(concurrency)
+
+            async def bounded(case: EvaluationCase) -> CaseResult:
+                async with limit:
+                    return await self._run_case(case, target, ordered_evaluators)
+
             try:
-                raw_response = await target.invoke(request)
-            except TargetInvocationError as error:
-                latency_ms = self._elapsed_ms(started)
-                case_results.append(
-                    CaseResult(
-                        case_id=case.case_id,
-                        status=CaseResultStatus.TARGET_FAILED,
-                        target_failure=ExecutionFailure(
-                            stage=FailureStage.TARGET,
-                            code=error.code,
-                            message=self._target_failure_message(error.code),
-                            retryable=error.retryable,
-                            latency_ms=latency_ms,
-                        ),
-                    )
-                )
-                continue
-            except Exception:
-                latency_ms = self._elapsed_ms(started)
-                case_results.append(
-                    CaseResult(
-                        case_id=case.case_id,
-                        status=CaseResultStatus.TARGET_FAILED,
-                        target_failure=ExecutionFailure(
-                            stage=FailureStage.TARGET,
-                            code=FailureCode.TARGET_EXCEPTION,
-                            message="Target raised an exception",
-                            latency_ms=latency_ms,
-                        ),
-                    )
-                )
-                continue
-
-            latency_ms = self._elapsed_ms(started)
-            try:
-                response = self._response_adapter.validate_python(raw_response)
-            except ValidationError:
-                case_results.append(
-                    CaseResult(
-                        case_id=case.case_id,
-                        status=CaseResultStatus.TARGET_FAILED,
-                        target_failure=ExecutionFailure(
-                            stage=FailureStage.TARGET,
-                            code=FailureCode.INVALID_TARGET_OUTPUT,
-                            message="Target result failed contract validation",
-                            latency_ms=latency_ms,
-                        ),
-                    )
-                )
-                continue
-
-            target_observation = TargetObservation(
-                response=response,
-                latency_ms=latency_ms,
-            )
-            observations: list[MetricObservation] = []
-            evaluator_failures: list[ExecutionFailure] = []
-            for evaluator in ordered_evaluators:
-                try:
-                    raw_observations = evaluator.evaluate(case, target_observation)
-                except Exception:
-                    evaluator_failures.append(
-                        self._evaluator_failure(
-                            evaluator,
-                            FailureCode.EVALUATOR_EXCEPTION,
-                            "Evaluator raised an exception",
-                        )
-                    )
-                    continue
-                try:
-                    validated = self._observation_adapter.validate_python(
-                        raw_observations
-                    )
-                    self._validate_observations(evaluator, validated)
-                except (ValidationError, RunnerConfigurationError):
-                    evaluator_failures.append(
-                        self._evaluator_failure(
-                            evaluator,
-                            FailureCode.INVALID_EVALUATOR_OUTPUT,
-                            "Evaluator result failed contract validation",
-                        )
-                    )
-                    continue
-                observations.extend(
-                    sorted(
-                        validated,
-                        key=lambda observation: (
-                            observation.evaluator.logical_key,
-                            observation.metric,
-                        ),
-                    )
-                )
-
-            has_errors = bool(evaluator_failures) or any(
-                isinstance(observation, ErrorObservation)
-                for observation in observations
-            )
-            case_results.append(
-                CaseResult(
-                    case_id=case.case_id,
-                    status=(
-                        CaseResultStatus.COMPLETED_WITH_ERRORS
-                        if has_errors
-                        else CaseResultStatus.COMPLETED
-                    ),
-                    target=target_observation,
-                    observations=tuple(observations),
-                    evaluator_failures=tuple(evaluator_failures),
-                )
-            )
+                async with asyncio.TaskGroup() as group:
+                    tasks = [group.create_task(bounded(case)) for case in dataset.cases]
+            except ExceptionGroup as failures:
+                # Surface the same error a serial run raises, not a task group.
+                raise failures.exceptions[0] from None
+            case_results = [task.result() for task in tasks]
 
         cases = tuple(case_results)
         summaries = self._summarize(cases=cases, evaluators=ordered_evaluators)
@@ -199,6 +115,133 @@ class InProcessRunner:
             metrics=summaries,
             execution_mode=execution_mode,
             suite=suite.artifact_ref if suite is not None else None,
+            max_concurrency=concurrency,
+        )
+
+    @staticmethod
+    def _validated_concurrency(
+        value: object,
+        *,
+        execution_mode: ExecutionMode,
+        suite: EvaluationSuiteVersion | None,
+    ) -> int:
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, int)
+            or not 1 <= value <= MAX_RUN_CONCURRENCY
+        ):
+            raise RunnerConfigurationError(
+                f"concurrency must be between 1 and {MAX_RUN_CONCURRENCY}"
+            )
+        if value != 1 and execution_mode is not ExecutionMode.LIVE:
+            raise RunnerConfigurationError("concurrent runs require live execution")
+        if value != 1 and suite is not None:
+            raise RunnerConfigurationError("suite runs execute serially")
+        return value
+
+    async def _run_case(
+        self,
+        case: EvaluationCase,
+        target: TargetPort,
+        evaluators: tuple[EvaluatorPort, ...],
+    ) -> CaseResult:
+        """Invoke the target once for one case and score the validated response."""
+        request = TargetRequest(case_id=case.case_id, input=case.input)
+        started = self._clock()
+        try:
+            raw_response = await target.invoke(request)
+        except TargetInvocationError as error:
+            return CaseResult(
+                case_id=case.case_id,
+                status=CaseResultStatus.TARGET_FAILED,
+                target_failure=ExecutionFailure(
+                    stage=FailureStage.TARGET,
+                    code=error.code,
+                    message=self._target_failure_message(error.code),
+                    retryable=error.retryable,
+                    latency_ms=self._elapsed_ms(started),
+                ),
+            )
+        except Exception:
+            return CaseResult(
+                case_id=case.case_id,
+                status=CaseResultStatus.TARGET_FAILED,
+                target_failure=ExecutionFailure(
+                    stage=FailureStage.TARGET,
+                    code=FailureCode.TARGET_EXCEPTION,
+                    message="Target raised an exception",
+                    latency_ms=self._elapsed_ms(started),
+                ),
+            )
+
+        latency_ms = self._elapsed_ms(started)
+        try:
+            response = self._response_adapter.validate_python(raw_response)
+        except ValidationError:
+            return CaseResult(
+                case_id=case.case_id,
+                status=CaseResultStatus.TARGET_FAILED,
+                target_failure=ExecutionFailure(
+                    stage=FailureStage.TARGET,
+                    code=FailureCode.INVALID_TARGET_OUTPUT,
+                    message="Target result failed contract validation",
+                    latency_ms=latency_ms,
+                ),
+            )
+
+        target_observation = TargetObservation(
+            response=response,
+            latency_ms=latency_ms,
+        )
+        observations: list[MetricObservation] = []
+        evaluator_failures: list[ExecutionFailure] = []
+        for evaluator in evaluators:
+            try:
+                raw_observations = evaluator.evaluate(case, target_observation)
+            except Exception:
+                evaluator_failures.append(
+                    self._evaluator_failure(
+                        evaluator,
+                        FailureCode.EVALUATOR_EXCEPTION,
+                        "Evaluator raised an exception",
+                    )
+                )
+                continue
+            try:
+                validated = self._observation_adapter.validate_python(raw_observations)
+                self._validate_observations(evaluator, validated)
+            except (ValidationError, RunnerConfigurationError):
+                evaluator_failures.append(
+                    self._evaluator_failure(
+                        evaluator,
+                        FailureCode.INVALID_EVALUATOR_OUTPUT,
+                        "Evaluator result failed contract validation",
+                    )
+                )
+                continue
+            observations.extend(
+                sorted(
+                    validated,
+                    key=lambda observation: (
+                        observation.evaluator.logical_key,
+                        observation.metric,
+                    ),
+                )
+            )
+
+        has_errors = bool(evaluator_failures) or any(
+            isinstance(observation, ErrorObservation) for observation in observations
+        )
+        return CaseResult(
+            case_id=case.case_id,
+            status=(
+                CaseResultStatus.COMPLETED_WITH_ERRORS
+                if has_errors
+                else CaseResultStatus.COMPLETED
+            ),
+            target=target_observation,
+            observations=tuple(observations),
+            evaluator_failures=tuple(evaluator_failures),
         )
 
     @staticmethod

@@ -66,6 +66,7 @@ from llm_eval_control_plane.domain import (
     sha256_digest,
 )
 from llm_eval_control_plane.domain.artifacts import Sha256Digest
+from llm_eval_control_plane.model_cli import app as model_app
 from llm_eval_control_plane.suite_cli import app as suite_app
 
 app = typer.Typer(
@@ -79,6 +80,7 @@ databridge_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(databridge_app, name="databridge")
+app.add_typer(model_app, name="model")
 app.add_typer(suite_app, name="suite")
 
 _ENVIRONMENT_NAME = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")

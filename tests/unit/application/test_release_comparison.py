@@ -728,6 +728,35 @@ def test_compare_runs_rejects_invalid_policy_and_evidence_alignment() -> None:
             candidate=live_candidate,
         )
 
+    def live(run: RunResult, max_concurrency: int) -> RunResult:
+        return RunResult.create(
+            run_id=run.run_id,
+            dataset=run.dataset,
+            target=run.target,
+            evaluators=run.evaluators,
+            cases=run.cases,
+            metrics=run.metrics,
+            execution_mode=ExecutionMode.LIVE,
+            max_concurrency=max_concurrency,
+        )
+
+    serial_baseline = live(baseline, 1)
+    parallel_candidate = live(candidate, 8)
+    with raises(ComparisonConfigurationError, match="concurrency must match"):
+        compare_runs(
+            spec=policy(serial_baseline, parallel_candidate),
+            dataset=fixture_dataset(),
+            baseline=serial_baseline,
+            candidate=parallel_candidate,
+        )
+    matched = compare_runs(
+        spec=policy(live(baseline, 8), parallel_candidate),
+        dataset=fixture_dataset(),
+        baseline=live(baseline, 8),
+        candidate=parallel_candidate,
+    )
+    assert matched.execution_mode is ExecutionMode.LIVE
+
 
 def test_compare_runs_recomputes_and_verifies_stored_aggregates() -> None:
     baseline, candidate = compared(regressed=False)

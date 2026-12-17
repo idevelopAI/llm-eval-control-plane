@@ -63,10 +63,12 @@ from llm_eval_control_plane.domain.execution import (
     TokenUsage,
 )
 from llm_eval_control_plane.domain.results import (
+    MAX_RUN_CONCURRENCY,
     CaseResult,
     CaseResultStatus,
     ExecutionMode,
     MetricSummary,
+    RunConcurrency,
     RunResult,
     RunStatus,
     calculate_run_digest,
@@ -88,6 +90,7 @@ from llm_eval_control_plane.domain.suites import (
 )
 
 __all__ = [
+    "MAX_RUN_CONCURRENCY",
     "AggregateComparison",
     "ArtifactKind",
     "ArtifactRef",
@@ -128,6 +131,7 @@ __all__ = [
     "ObservationStatus",
     "ReleaseDecision",
     "ReleaseStatus",
+    "RunConcurrency",
     "RunJobPayload",
     "RunResult",
     "RunStatus",

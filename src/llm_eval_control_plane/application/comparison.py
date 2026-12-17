@@ -222,6 +222,10 @@ def _validate_inputs(
         raise ComparisonConfigurationError(
             "candidate and baseline execution modes must match"
         )
+    if baseline.max_concurrency != candidate.max_concurrency:
+        raise ComparisonConfigurationError(
+            "candidate and baseline concurrency must match"
+        )
     resolved_dataset = dataset.artifact_ref
     for actual in (baseline.dataset, candidate.dataset):
         if actual != resolved_dataset:

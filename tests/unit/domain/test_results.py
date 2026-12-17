@@ -394,3 +394,56 @@ def test_run_serializer_preserves_descriptive_schema_and_field_selection() -> No
     assert {"suite", "run_id", "result_digest"} <= properties.keys()
     assert run_result().model_dump(include={"run_id", "suite"}) == {"run_id": "run"}
     assert "suite" not in run_result(suite=SUITE).model_dump(exclude={"suite"})
+
+
+def concurrent_run(max_concurrency: int = 4) -> RunResult:
+    return RunResult.create(
+        run_id="parallel",
+        dataset=DATASET,
+        target=TARGET,
+        evaluators=(EVALUATOR,),
+        cases=(completed_case(),),
+        metrics=(summary(),),
+        execution_mode=ExecutionMode.LIVE,
+        max_concurrency=max_concurrency,
+    )
+
+
+def test_concurrency_is_recorded_only_when_cases_overlapped() -> None:
+    serial = run_result(execution_mode=ExecutionMode.LIVE)
+    parallel = concurrent_run()
+
+    assert serial.max_concurrency == 1
+    assert "max_concurrency" not in serial.model_dump(mode="json")
+    assert (
+        "max_concurrency" not in TypeAdapter(list[RunResult]).dump_python([serial])[0]
+    )
+    assert parallel.model_dump(mode="json")["max_concurrency"] == 4
+    assert RunResult.model_validate_json(parallel.model_dump_json()) == parallel
+    assert parallel.result_digest != serial.result_digest
+    assert parallel.result_digest != concurrent_run(8).result_digest
+
+    tampered = parallel.model_dump()
+    tampered["max_concurrency"] = 8
+    with raises(ValidationError, match="digest does not match"):
+        RunResult.model_validate(tampered)
+
+
+@mark.parametrize(
+    ("update", "message"),
+    [
+        ({"execution_mode": ExecutionMode.OFFLINE_MOCK}, "require live"),
+        ({"suite": SUITE}, "serially"),
+        ({"max_concurrency": 0}, "greater than or equal"),
+        ({"max_concurrency": 33}, "less than or equal"),
+        ({"max_concurrency": 2.0}, "valid integer"),
+        ({"max_concurrency": True}, "valid integer"),
+    ],
+)
+def test_concurrent_runs_must_be_live_unpinned_and_bounded(
+    update: dict[str, object], message: str
+) -> None:
+    payload = concurrent_run().model_dump()
+    payload.update(update)
+    with raises(ValidationError, match=message):
+        RunResult.model_validate(payload)

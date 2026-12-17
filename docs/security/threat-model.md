@@ -133,6 +133,19 @@ invocation is at least once. A crash after an external effect and before
 publication can cause a repeated call. Provider-side idempotency is required
 when duplicate effects are unsafe.
 
+### CLI to live model provider
+
+`llm-eval model run` sends each case input, plus the configured system prompt,
+to the OpenAI-compatible endpoint the operator names, only after
+`--allow-live`. The dataset is validated before the first request. The API key
+is read from a named environment variable per request and never enters the
+target digest, run artifacts, summaries, or failure messages. Replies are
+untrusted: bodies are size-bounded, strictly parsed, and reduced to the
+assistant text, a structured refusal, and token usage. The reply is stored as
+the evaluated output, so the local store holds model output and must stay out of
+Git. Only the CLI constructs this target, so no server process holds a model
+provider key.
+
 ### DataBridge to PostgreSQL replay
 
 Candidate SQL crosses into a separately provisioned, read-only database role.

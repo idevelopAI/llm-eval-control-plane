@@ -533,3 +533,134 @@ def test_run_content_is_reproducible_independently_from_run_id() -> None:
     assert first.run_id != second.run_id
     assert first.result_digest == second.result_digest
     assert first.cases == second.cases
+
+
+class ConcurrencyProbeTarget:
+    """Live-style target that records how many invocations overlap."""
+
+    def __init__(self, *, fail_case: str | None = None) -> None:
+        self._inner = DeterministicFakeTarget(name="probe/live")
+        self.active = 0
+        self.peak = 0
+        self.started: list[str] = []
+        self._fail_case = fail_case
+
+    @property
+    def ref(self) -> ArtifactRef:
+        return self._inner.ref
+
+    async def invoke(self, request: object) -> object:
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        self.started.append(request.case_id)  # type: ignore[attr-defined]
+        try:
+            # Later cases finish first, so ordering cannot come from completion.
+            await asyncio.sleep(0.001 * (10 - len(self.started) % 10))
+            if request.case_id == self._fail_case:  # type: ignore[attr-defined]
+                raise TargetInvocationError(
+                    code=FailureCode.TARGET_RATE_LIMITED, retryable=True
+                )
+            return await self._inner.invoke(request)  # type: ignore[arg-type]
+        finally:
+            self.active -= 1
+
+
+def run_concurrently(
+    target: ConcurrencyProbeTarget,
+    dataset_version: DatasetVersion,
+    *,
+    max_concurrency: int,
+    execution_mode: ExecutionMode = ExecutionMode.LIVE,
+    suite: EvaluationSuiteVersion | None = None,
+    clock: object | None = None,
+) -> RunResult:
+    runner = (
+        InProcessRunner() if clock is None else InProcessRunner(clock=clock)  # type: ignore[arg-type]
+    )
+    return asyncio.run(
+        runner.run(
+            run_id="parallel-run",
+            dataset=dataset_version,
+            target=target,
+            evaluators=build_evaluators((BuiltInEvaluatorKind.EXACT_MATCH,)),
+            execution_mode=execution_mode,
+            suite=suite,
+            max_concurrency=max_concurrency,
+        )
+    )
+
+
+def many_cases(count: int) -> DatasetVersion:
+    return dataset(
+        *(
+            case(f"case-{index:02d}", "echo", value=f"v{index}")
+            for index in range(count)
+        )
+    )
+
+
+def test_live_runs_overlap_cases_up_to_the_limit_and_keep_dataset_order() -> None:
+    dataset_version = many_cases(12)
+    target = ConcurrencyProbeTarget(fail_case="case-03")
+
+    result = run_concurrently(target, dataset_version, max_concurrency=4)
+
+    assert target.peak == 4
+    assert sorted(target.started) == [case.case_id for case in dataset_version.cases]
+    assert [item.case_id for item in result.cases] == [
+        case.case_id for case in dataset_version.cases
+    ]
+    failed = result.cases[3].target_failure
+    assert failed is not None and failed.code is FailureCode.TARGET_RATE_LIMITED
+    assert result.max_concurrency == 4
+    assert RunResult.model_validate_json(result.model_dump_json()) == result
+    assert result.model_dump(mode="json")["max_concurrency"] == 4
+
+    serial_target = ConcurrencyProbeTarget(fail_case="case-03")
+    serial = run_concurrently(serial_target, dataset_version, max_concurrency=1)
+    assert serial_target.peak == 1
+    assert "max_concurrency" not in serial.model_dump(mode="json")
+    assert serial.result_digest != result.result_digest
+
+
+@mark.parametrize(
+    ("max_concurrency", "mode", "with_suite", "message"),
+    [
+        (0, ExecutionMode.LIVE, False, "between 1 and 32"),
+        (33, ExecutionMode.LIVE, False, "between 1 and 32"),
+        (True, ExecutionMode.LIVE, False, "between 1 and 32"),
+        (2, ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE, False, "require live"),
+        (2, ExecutionMode.OFFLINE_MOCK, False, "require live"),
+        (2, ExecutionMode.LIVE, True, "serially"),
+    ],
+)
+def test_concurrency_is_validated_before_any_invocation(
+    max_concurrency: int, mode: ExecutionMode, with_suite: bool, message: str
+) -> None:
+    dataset_version = dataset(case("case-a", "echo", value="answer"))
+    suite = None
+    if with_suite:
+        suite = runner_suite(dataset_version, drift="mode")
+    target = ConcurrencyProbeTarget()
+    with raises(RunnerConfigurationError, match=message):
+        run_concurrently(
+            target,
+            dataset_version,
+            max_concurrency=max_concurrency,
+            execution_mode=mode,
+            suite=suite,
+        )
+    assert target.started == []
+
+
+def test_concurrent_runs_raise_the_same_error_as_serial_runs() -> None:
+    def broken_clock() -> float:
+        return float("nan")
+
+    with raises(RunnerConfigurationError, match="monotonic clock"):
+        run_concurrently(
+            ConcurrencyProbeTarget(),
+            many_cases(3),
+            max_concurrency=2,
+            clock=broken_clock,
+        )

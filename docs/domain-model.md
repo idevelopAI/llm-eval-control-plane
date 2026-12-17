@@ -165,6 +165,11 @@ evidence remains suite-unpinned and is not assigned an inferred suite.
   for other execution modes. The caller-selected run ID is not hashed.
 - An absent suite reference is omitted from serialized evidence, preserving
   historical canonical document bytes as well as their digest contracts.
+- `max_concurrency` records how many cases a live run kept in flight. It is
+  omitted when 1, so serial evidence keeps its bytes. Above 1 it requires
+  `live` mode and no suite, uses `run-result/v4` (which always covers the
+  execution mode and concurrency), and comparisons require it to match between
+  baseline and candidate.
 - HTTP run and decision detail projections include only the resolved suite
   artifact reference when present. Unpinned response documents omit it;
   collection projections remain unchanged.

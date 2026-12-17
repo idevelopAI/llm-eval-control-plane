@@ -52,6 +52,9 @@ setup, and the one-case starter workflow.
   cancellation, and fenced publication to recover interrupted work.
 - **Supports local review.** Browse exact suite/target history, inspect failed
   gates, and explicitly launch offline runs or comparisons from the dashboard.
+- **Evaluates real models.** An opt-in CLI target calls any OpenAI-compatible
+  chat API (OpenAI, Ollama, vLLM, and others), pins the model, prompt, and
+  sampling settings in its digest, and can run cases in parallel.
 - **Evaluates text-to-SQL behavior.** A pinned, bilingual 56-case DataBridge
   fixture checks decisions, unsafe-query rejection, and PostgreSQL result
   equivalence with restricted read-only replay.
@@ -120,6 +123,7 @@ custom store paths, and report formats, see the [suite CLI guide](docs/suite-cli
 | Offline CLI | Deterministic runs and comparisons; local files | Python + uv; no Docker or API key |
 | Local control plane | Authenticated API, PostgreSQL, workers, and optional dashboard | Docker Compose; Node.js + pnpm for the dashboard |
 | DataBridge evaluation | Mock-response replay against a disposable PostgreSQL fixture | Local PostgreSQL; no provider key for mock mode |
+| Live model evaluation | `llm-eval model run` against an OpenAI-compatible chat API | A model endpoint; an API key unless it is a local server |
 
 For the full local workflow, follow the [Compose setup](docs/operations/local-control-plane.md#local-compose-quickstart),
 then [register the smallest suite and submit runs](dashboard/README.md#run-the-smallest-offline-suite).
@@ -154,9 +158,10 @@ See the [architecture and data flow](docs/architecture.md),
 
 ## Boundaries and limitations
 
-- API v1 and the suite CLI currently execute deterministic targets, not arbitrary
-  hosted models. Mock scores and simulated latency/usage are not production
-  accuracy, performance, token, or cost measurements.
+- API v1 and the suite CLI execute deterministic targets only. Live models run
+  through `llm-eval model run`, which needs an explicit `--allow-live` and sends
+  case inputs to the provider you name. Mock scores and simulated latency/usage
+  are not production accuracy, performance, token, or cost measurements.
 - One API deployment and database own one project. Project-bound authorization
   is not row-level multitenancy. Non-loopback deployment needs external TLS
   termination and rate limiting.
@@ -185,6 +190,8 @@ See the [architecture and data flow](docs/architecture.md),
   history, target groups, and compatibility.
 - [Dashboard guide](dashboard/README.md) — local setup, screenshots, run submission,
   comparisons, and detailed gate review.
+- [Real model evaluation](docs/model-evaluation.md) — OpenAI-compatible
+  targets, pinned prompts, parallel cases, and the example release policy.
 - [DataBridge walkthrough](docs/operations/databridge-evaluation.md) and
   [adapter design](docs/databridge-adapter.md) — fixture replay and opt-in live mode.
 - [Vercel deployment](docs/operations/vercel-static-demo.md) and
