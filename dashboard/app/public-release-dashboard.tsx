@@ -6,6 +6,7 @@ import { ReleaseOverviewView } from './release-overview';
 import {
   demoDashboardModel,
   demoModelForGate,
+  demoReportDownloads,
 } from '@/src/features/release-decisions/demo-release';
 
 /**
@@ -31,6 +32,7 @@ export default function PublicReleaseDashboard() {
       <ReleaseOverviewView
         model={model}
         onSelectGate={(gateId) => setModel(demoModelForGate(gateId))}
+        reports={demoReportDownloads}
         sourceLabel="Synthetic release evidence · zero API or model calls"
       />
     </>

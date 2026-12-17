@@ -11,6 +11,7 @@ import { SuiteHistoryPanel } from './suite-history-panel';
 import { createSuiteComparisonClient } from '@/src/api/suite-comparison-client';
 import { createSuiteRunClient } from '@/src/api/suite-run-client';
 import {
+  ControlPlaneApiError,
   createControlPlaneClient,
   type ReleaseDecision,
   type ReleaseDecisionPage,
@@ -18,7 +19,10 @@ import {
 import {
   demoDashboardModel,
   demoModelForGate,
+  demoReportDownloads,
 } from '@/src/features/release-decisions/demo-release';
+import { saveReport } from '@/src/features/release-decisions/report-download';
+import type { ReportFormatId } from '@/src/features/release-decisions/view-model';
 import {
   LIVE_CASE_DISPLAY_LIMIT,
   useLiveRelease,
@@ -206,6 +210,26 @@ export default function ReleaseDashboard() {
       ? live.state.value.decision
       : 'previous' in live.state ? live.state.previous?.decision : undefined;
 
+  async function downloadLiveReport(decisionId: string, format: ReportFormatId) {
+    try {
+      const report = await client.getReleaseDecisionReport(decisionId, format);
+      saveReport(report.data, decisionId, format);
+    } catch (error) {
+      if (
+        error instanceof ControlPlaneApiError &&
+        (error.status === 401 || error.status === 403)
+      ) {
+        clearCredential();
+        live.disconnect();
+      }
+      const detail =
+        error instanceof ControlPlaneApiError
+          ? ` ${error.message}${error.requestId ? ` Request ID: ${error.requestId}` : ''}`
+          : '';
+      throw new Error(`The report could not be downloaded.${detail}`);
+    }
+  }
+
   function enterLiveMode() {
     if (!loopbackEnabled) return;
     setCredentialError(null);
@@ -317,6 +341,7 @@ export default function ReleaseDashboard() {
         <ReleaseOverviewView
           model={fixtureModel}
           onSelectGate={(gateId) => setFixtureModel(demoModelForGate(gateId))}
+          reports={demoReportDownloads}
           sourceLabel="Synthetic release evidence · zero API or model calls"
         />
       </>
@@ -445,6 +470,11 @@ export default function ReleaseDashboard() {
           void live.selectCaseChange(caseChange)
         }
         onSelectGate={live.selectGate}
+        reports={{
+          download: (format) =>
+            downloadLiveReport(ready.decision.decision_id, format),
+          kind: 'live',
+        }}
         sourceLabel="Live API · redacted response contracts · credential held in memory"
       />
     </>

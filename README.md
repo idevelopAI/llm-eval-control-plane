@@ -26,6 +26,10 @@ _The public demo displays deterministic synthetic evidence. It is a static
 Vercel deployment: no backend, database, credential entry, or model-provider
 calls. Browsing it does not execute evaluations._
 
+Every view has a shareable address that reopens the same gate and slice lens,
+and the decision's report downloads as Markdown, JSON, or JUnit XML, the same
+files `llm-eval suite compare` writes.
+
 See the [deployment boundary and verified release record](docs/operations/vercel-static-demo.md#release-record).
 
 The local dashboard adds authenticated suite and target-group history, direct

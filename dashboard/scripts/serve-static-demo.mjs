@@ -12,6 +12,8 @@ const types = {
   '.js': 'text/javascript; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.woff': 'font/woff',
   '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+  '.json': 'application/json', '.md': 'text/markdown; charset=utf-8',
+  '.xml': 'application/xml',
 };
 
 /** Local preview only. This server is never part of the uploaded static export. */

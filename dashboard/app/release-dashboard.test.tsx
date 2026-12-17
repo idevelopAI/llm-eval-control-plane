@@ -855,6 +855,79 @@ describe('ReleaseDashboard', () => {
     ).toBeTruthy();
   });
 
+  it('downloads a live report and ends the session when authorization fails', async () => {
+    const user = userEvent.setup();
+    const routes = liveFetch();
+    let reportStatus = 200;
+    const fetchMock = vi.fn(async (request: Request) => {
+      if (!new URL(request.url).pathname.endsWith('/report')) return routes(request);
+      if (reportStatus === 200) {
+        return new Response('# Release Gate Report\n', {
+          headers: { 'content-type': 'text/markdown; charset=utf-8' },
+          status: 200,
+        });
+      }
+      return jsonResponse(
+        {
+          error: {
+            code: 'authentication_required',
+            details: [],
+            message: 'Authentication credentials are invalid',
+            request_id: 'request_live_001',
+          },
+          schema_version: 'api-error/v1',
+        },
+        401,
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const saved: string[] = [];
+    const objectUrlDescriptors = ['createObjectURL', 'revokeObjectURL'].map(
+      (name) => [name, Object.getOwnPropertyDescriptor(URL, name)] as const,
+    );
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: () => 'blob:live-report',
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: () => undefined,
+    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    try {
+      render(<ReleaseDashboard />);
+      await enterLiveMode(user);
+      await submitCredential(user);
+      await screen.findByRole('heading', { name: 'Release blocked' });
+
+      await user.click(screen.getByRole('button', { name: 'Markdown' }));
+      await waitFor(() => expect(saved).toEqual(['release-decision-decision-001.md']));
+      const reportRequest = fetchMock.mock.calls
+        .map((call) => call[0] as unknown as Request)
+        .find((request) => request.url.includes('/report?'));
+      expect(reportRequest?.url).toContain(
+        '/v1/release-decisions/decision-001/report?format=markdown',
+      );
+      expect(reportRequest?.headers.get('authorization')).toBe(`Bearer ${TEST_TOKEN}`);
+
+      reportStatus = 401;
+      await user.click(screen.getByRole('button', { name: 'JSON' }));
+      await screen.findByLabelText('Read-only access token');
+      expect(saved).toHaveLength(1);
+      expect(document.body.textContent).not.toContain(TEST_TOKEN);
+    } finally {
+      click.mockRestore();
+      for (const [name, descriptor] of objectUrlDescriptors) {
+        if (descriptor) Object.defineProperty(URL, name, descriptor);
+        else Reflect.deleteProperty(URL, name);
+      }
+    }
+  });
+
   it('clears the volatile session after an authorization failure', async () => {
     const user = userEvent.setup();
     vi.stubGlobal(

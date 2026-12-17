@@ -5,6 +5,7 @@ from typing import Never, cast
 
 from pytest import MonkeyPatch
 
+from llm_eval_control_plane.adapters.reports import ReportFormat, render_report
 from llm_eval_control_plane.api.execution import DeterministicEvaluationExecutor
 from llm_eval_control_plane.application.comparison import compare_runs
 from llm_eval_control_plane.application.control_plane import ControlPlaneStoreError
@@ -616,6 +617,58 @@ def test_release_decision_dashboard_reads_are_bounded_and_redacted(
     )
     assert missing_gate.status_code == 404
     assert missing_gate.json()["error"]["code"] == "resource_not_found"
+
+
+def test_release_decision_report_matches_the_cli_renderer(
+    api_harness: ApiHarness,
+    dataset_body: dict[str, object],
+    run_body: dict[str, object],
+) -> None:
+    decision_id = _seed_release_decision(api_harness, dataset_body, run_body)
+    decision = api_harness.repository.get_release_decision(decision_id).decision
+    expected_types = {
+        ReportFormat.JSON: ("application/json", "json"),
+        ReportFormat.MARKDOWN: ("text/markdown; charset=utf-8", "md"),
+        ReportFormat.JUNIT: ("application/xml", "xml"),
+    }
+
+    for report_format, (media_type, extension) in expected_types.items():
+        response = api_harness.client.get(
+            f"/v1/release-decisions/{decision_id}/report",
+            params={"format": report_format.value},
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == media_type
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["content-disposition"] == (
+            f'attachment; filename="release-decision-{decision_id}.{extension}"'
+        )
+        assert response.text == render_report(decision, report_format)
+        for forbidden in ("private-sentinel", "dashboard-baseline", "reason_code"):
+            assert forbidden not in response.text
+
+    unknown_format = api_harness.client.get(
+        f"/v1/release-decisions/{decision_id}/report",
+        params={"format": "html"},
+    )
+    assert unknown_format.status_code == 422
+    missing_format = api_harness.client.get(
+        f"/v1/release-decisions/{decision_id}/report"
+    )
+    assert missing_format.status_code == 422
+    missing_decision = api_harness.client.get(
+        "/v1/release-decisions/decision-missing/report",
+        params={"format": "markdown"},
+    )
+    assert missing_decision.status_code == 404
+    assert missing_decision.json()["error"]["code"] == "resource_not_found"
+    unauthenticated = api_harness.client.get(
+        f"/v1/release-decisions/{decision_id}/report",
+        params={"format": "json"},
+        headers={"Authorization": "Bearer wrong"},
+    )
+    assert unauthenticated.status_code == 401
 
 
 def test_idempotency_mismatch_and_missing_dataset_are_stable(

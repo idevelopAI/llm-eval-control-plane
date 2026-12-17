@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
+from llm_eval_control_plane.adapters.reports import ReportFormat, render_report
 from llm_eval_control_plane.api.contracts import (
     ApiErrorDocument,
     ComparisonCreateRequest,
@@ -201,6 +202,24 @@ CaseSliceQuery = Annotated[
     ),
 ]
 CaseChangeQuery = Annotated[CaseChange | None, Query()]
+ReportFormatQuery = Annotated[
+    ReportFormat,
+    Query(
+        alias="format",
+        description="Report rendering: canonical JSON, Markdown, or JUnit XML.",
+    ),
+]
+
+_REPORT_MEDIA_TYPES: Mapping[ReportFormat, str] = {
+    ReportFormat.JSON: "application/json",
+    ReportFormat.MARKDOWN: "text/markdown; charset=utf-8",
+    ReportFormat.JUNIT: "application/xml",
+}
+_REPORT_EXTENSIONS: Mapping[ReportFormat, str] = {
+    ReportFormat.JSON: "json",
+    ReportFormat.MARKDOWN: "md",
+    ReportFormat.JUNIT: "xml",
+}
 
 _ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: {"model": ApiErrorDocument, "description": "Authentication required"},
@@ -236,7 +255,7 @@ def create_app(
     app = FastAPI(
         title="LLM Evaluation Control Plane",
         summary="Durable, content-addressed evaluation and release decisions",
-        version="1.7.0",
+        version="1.8.0",
         openapi_url="/openapi.json",
         docs_url=None,
         redoc_url=None,
@@ -1045,6 +1064,45 @@ def create_app(
     ) -> ReleaseDecisionResponse:
         return ReleaseDecisionResponse.from_record(
             service.get_release_decision(decision_id)
+        )
+
+    @app.get(
+        "/v1/release-decisions/{decision_id}/report",
+        operation_id="get_release_decision_report",
+        response_class=Response,
+        responses={
+            200: {
+                "description": "Rendered release decision report",
+                "content": {
+                    media_type.split(";", 1)[0]: {"schema": {"type": "string"}}
+                    for media_type in _REPORT_MEDIA_TYPES.values()
+                },
+            },
+            **_ERROR_RESPONSES,
+        },
+        tags=["release decisions"],
+        description=(
+            "Renders the same score-only report as `llm-eval suite compare`. "
+            "Raw prompts, expectations, outputs, evaluator messages, SQL, and rows "
+            "are excluded by contract."
+        ),
+    )
+    async def get_release_decision_report(
+        decision_id: Annotated[
+            str,
+            Path(min_length=1, max_length=128, pattern=_STABLE_ID_PATTERN),
+        ],
+        report_format: ReportFormatQuery,
+    ) -> Response:
+        record = service.get_release_decision(decision_id)
+        filename = (
+            f"release-decision-{decision_id.replace(':', '-')}."
+            f"{_REPORT_EXTENSIONS[report_format]}"
+        )
+        return Response(
+            content=render_report(record.decision, report_format),
+            media_type=_REPORT_MEDIA_TYPES[report_format],
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
     _install_openapi_security(app)

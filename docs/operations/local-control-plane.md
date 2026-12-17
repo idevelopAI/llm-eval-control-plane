@@ -182,6 +182,7 @@ exception text.
 | `GET` | `/v1/release-decisions/{decision_id}` | Read one redacted decision |
 | `GET` | `/v1/release-decisions/{decision_id}/cases` | Page score-only decision cases for one gate |
 | `GET` | `/v1/release-decisions/{decision_id}/distributions` | Read fixed score and operational distributions |
+| `GET` | `/v1/release-decisions/{decision_id}/report` | Download the CLI's score-only report (`format=json`, `markdown`, or `junit`) |
 | `GET` | `/openapi.json` | Read the generated API contract |
 
 The runtime does not serve an interactive documentation UI, so a

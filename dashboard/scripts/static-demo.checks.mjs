@@ -16,8 +16,8 @@ test('static routing denies APIs and all writes before filesystem serving', () =
   assert.equal(config.routes[3].headers['Cache-Control'], 'private, no-store, max-age=0');
 });
 test('public file allowlist excludes secrets, source, functions, and source maps', () => {
-  for (const file of ['index.html', '_not-found/__next._not-found.__PAGE__.txt', '_next/static/chunks/app/page-ab123.js', '_next/static/media/font.woff2', 'vercel.json']) assertPublicPath(file);
-  for (const file of ['.env', '.env.local', 'functions/api.js', 'app/page.tsx', '_next/static/page.js.map', '.git/config', 'out/index.html']) assert.throws(() => assertPublicPath(file));
+  for (const file of ['index.html', '_not-found/__next._not-found.__PAGE__.txt', '_next/static/chunks/app/page-ab123.js', '_next/static/media/font.woff2', 'vercel.json', 'reports/quickstart-release-decision.md', 'reports/quickstart-release-decision.json', 'reports/quickstart-release-decision.xml']) assertPublicPath(file);
+  for (const file of ['.env', '.env.local', 'functions/api.js', 'app/page.tsx', '_next/static/page.js.map', '.git/config', 'out/index.html', 'reports/other.md', 'reports/quickstart-release-decision.html']) assert.throws(() => assertPublicPath(file));
 });
 test('rejects local write controls, provider endpoints, and credential markers', () => {
   for (const text of ['Run write credential', 'Use local live data', 'Idempotency-Key', 'X-Project-ID', 'api.openai.com', `cpk_${'x'.repeat(43)}`]) assert.throws(() => assertPublicText('page.js', text));

@@ -73,6 +73,19 @@ export const filterOptions: readonly Readonly<{
   { id: 'safety', label: 'Safety' },
 ];
 
+export type ReportFormatId = 'markdown' | 'json' | 'junit';
+
+/** Formats match `llm-eval suite compare --format` and the report endpoint. */
+export const reportFormats: readonly Readonly<{
+  extension: string;
+  id: ReportFormatId;
+  label: string;
+}>[] = [
+  { extension: 'md', id: 'markdown', label: 'Markdown' },
+  { extension: 'json', id: 'json', label: 'JSON' },
+  { extension: 'xml', id: 'junit', label: 'JUnit XML' },
+];
+
 export function gateId(metric: string, slice: string | null | undefined): string {
   return JSON.stringify([metric, slice ?? null]);
 }
