@@ -146,6 +146,11 @@ the evaluated output, so the local store holds model output and must stay out of
 Git. Only the CLI constructs this target, so no server process holds a model
 provider key.
 
+An optional model judge sends each case input, its expected answer, and the
+target reply to the judge endpoint under the same transport rules. Only its
+score is stored; judge explanations, refusal text, and error bodies are
+discarded. The runner rejects judges outside live runs.
+
 ### DataBridge to PostgreSQL replay
 
 Candidate SQL crosses into a separately provisioned, read-only database role.

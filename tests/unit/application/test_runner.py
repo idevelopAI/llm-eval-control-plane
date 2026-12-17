@@ -664,3 +664,100 @@ def test_concurrent_runs_raise_the_same_error_as_serial_runs() -> None:
             max_concurrency=2,
             clock=broken_clock,
         )
+
+
+class AsyncJudgeStub:
+    """A live evaluator whose evaluate returns a coroutine, like a model judge."""
+
+    requires_live = True
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self._fail = fail
+        self.graded: list[str] = []
+
+    @property
+    def ref(self) -> ArtifactRef:
+        return ArtifactRef(
+            kind=ArtifactKind.EVALUATOR,
+            name="judge/stub",
+            revision=1,
+            digest=sha256_digest({"judge": "stub"}),
+        )
+
+    @property
+    def metric_names(self) -> tuple[MetricName, ...]:
+        return ("judge.score",)
+
+    async def evaluate(
+        self, case: EvaluationCase, target: TargetObservation
+    ) -> tuple[MetricObservation, ...]:
+        await asyncio.sleep(0)
+        if self._fail:
+            raise RuntimeError("judge crashed")
+        self.graded.append(case.case_id)
+        return (
+            ScoredObservation(
+                metric="judge.score",
+                evaluator=self.ref,
+                value=0.5,
+                reason_code="judge_scored",
+            ),
+        )
+
+
+def test_async_evaluators_are_awaited_in_live_runs() -> None:
+    judge = AsyncJudgeStub()
+    dataset_version = many_cases(4)
+    result = asyncio.run(
+        InProcessRunner().run(
+            run_id="judged",
+            dataset=dataset_version,
+            target=ConcurrencyProbeTarget(),
+            evaluators=(*build_evaluators((BuiltInEvaluatorKind.EXACT_MATCH,)), judge),
+            execution_mode=ExecutionMode.LIVE,
+            max_concurrency=2,
+        )
+    )
+
+    assert sorted(judge.graded) == [case.case_id for case in dataset_version.cases]
+    summary = next(item for item in result.metrics if item.metric == "judge.score")
+    assert summary.mean == 0.5
+    assert summary.scored == 4
+
+
+def test_async_evaluator_exceptions_are_sanitized() -> None:
+    result = asyncio.run(
+        InProcessRunner().run(
+            run_id="judge-crash",
+            dataset=many_cases(1),
+            target=ConcurrencyProbeTarget(),
+            evaluators=(AsyncJudgeStub(fail=True),),
+            execution_mode=ExecutionMode.LIVE,
+        )
+    )
+
+    (failure,) = result.cases[0].evaluator_failures
+    assert failure.code is FailureCode.EVALUATOR_EXCEPTION
+    assert "crashed" not in result.model_dump_json()
+
+
+@mark.parametrize(
+    "mode", [ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE, ExecutionMode.OFFLINE_MOCK]
+)
+def test_live_evaluators_are_rejected_offline_before_any_call(
+    mode: ExecutionMode,
+) -> None:
+    target = ConcurrencyProbeTarget()
+    judge = AsyncJudgeStub()
+    with raises(RunnerConfigurationError, match="model judges require live"):
+        asyncio.run(
+            InProcessRunner().run(
+                run_id="offline-judge",
+                dataset=many_cases(1),
+                target=target,
+                evaluators=(judge,),
+                execution_mode=mode,
+            )
+        )
+    assert target.started == []
+    assert judge.graded == []

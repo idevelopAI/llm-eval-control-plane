@@ -12,6 +12,7 @@ import ipaddress
 import math
 import os
 import re
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Final, Literal, Self
 
@@ -132,57 +133,43 @@ class _WireCompletion(_WireModel):
     usage: _WireUsage
 
 
-class OpenAICompatibleTarget:
-    """Call one pinned model on an OpenAI-compatible ``/chat/completions`` API.
+@dataclass(frozen=True, slots=True)
+class ChatReply:
+    """The only parts of a chat completion that leave the transport."""
 
-    The target digest covers everything that changes what the model is asked:
-    the endpoint, model name, system prompt, sampling settings, output limit,
-    and output format. Credentials, timeouts, and response byte limits are
-    operational and excluded, so rotating a key or raising a timeout does not
-    create a new target.
+    content: str | None
+    refusal: str | None
+    finish_reason: str | None
+    input_tokens: int
+    output_tokens: int
+
+
+class ChatCompletionsClient:
+    """Bounded HTTP access to one OpenAI-compatible ``/chat/completions`` API.
+
+    Shared by the live target and the model judge so both use the same
+    transport rules: HTTPS unless loopback is explicitly allowed, no redirects,
+    no environment proxies, verified TLS, and bounded time and response size.
+    Failures raise :class:`TargetInvocationError` with a content-safe code.
     """
 
-    _CONTRACT_VERSION: Final = "openai-chat-completions/v1"
     _ENDPOINT_SUFFIX: Final = "/chat/completions"
 
     def __init__(
         self,
         *,
         base_url: str,
-        model: str,
         api_key_env: str | None = None,
-        system_prompt: str | None = None,
-        temperature: float = 0.0,
-        max_output_tokens: int = 1_024,
-        seed: int | None = None,
-        output_format: ModelOutputFormat = ModelOutputFormat.TEXT,
-        name: str = "model/release",
-        revision: int = 1,
         timeout_seconds: float = 60.0,
         max_response_bytes: int = HARD_MAX_RESPONSE_BYTES,
         allow_insecure_loopback: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         endpoint = self._validated_endpoint(base_url, allow_insecure_loopback)
-        if not isinstance(model, str) or not _MODEL_NAME.fullmatch(model):
-            raise ValueError("model name is invalid")
-        if api_key_env is not None and not _ENV_NAME.fullmatch(api_key_env):
+        if api_key_env is not None and not (
+            isinstance(api_key_env, str) and _ENV_NAME.fullmatch(api_key_env)
+        ):
             raise ValueError("model credential environment name is invalid")
-        if system_prompt is not None and not (
-            isinstance(system_prompt, str)
-            and 1 <= len(system_prompt) <= MAX_MESSAGE_CHARS
-        ):
-            raise ValueError("system prompt must be 1 to 32,000 characters")
-        if not _is_number(temperature) or not 0 <= temperature <= 2:
-            raise ValueError("temperature must be between 0 and 2")
-        if not _is_int(max_output_tokens) or not (
-            1 <= max_output_tokens <= MAX_OUTPUT_TOKENS
-        ):
-            raise ValueError("output token limit must be between 1 and 32,768")
-        if seed is not None and (not _is_int(seed) or not 0 <= seed <= _MAX_SEED):
-            raise ValueError("seed must be a non-negative 32-bit integer")
-        if not isinstance(output_format, ModelOutputFormat):
-            raise ValueError("output format is invalid")
         if not _is_number(timeout_seconds) or not (
             0 < timeout_seconds <= MAX_TIMEOUT_SECONDS
         ):
@@ -191,73 +178,28 @@ class OpenAICompatibleTarget:
             1 <= max_response_bytes <= HARD_MAX_RESPONSE_BYTES
         ):
             raise ValueError("model response limit must be within 1 MiB")
-
         self._endpoint = endpoint
-        self._model = model
         self._api_key_env = api_key_env
-        self._system_prompt = system_prompt
-        self._temperature = float(temperature)
-        self._max_output_tokens = max_output_tokens
-        self._seed = seed
-        self._output_format = output_format
         self._timeout_seconds = float(timeout_seconds)
         self._max_response_bytes = max_response_bytes
         self._transport = transport
-        self._ref = ArtifactRef(
-            kind=ArtifactKind.TARGET,
-            name=name,
-            revision=revision,
-            digest=sha256_digest(
-                {
-                    "contract": self._CONTRACT_VERSION,
-                    "endpoint": str(endpoint),
-                    "max_output_tokens": max_output_tokens,
-                    "model": model,
-                    "output_format": output_format.value,
-                    "seed": seed,
-                    "system_prompt": system_prompt,
-                    "temperature": self._temperature,
-                }
-            ),
-        )
 
     @property
-    def ref(self) -> ArtifactRef:
-        return self._ref
+    def endpoint(self) -> httpx.URL:
+        return self._endpoint
 
-    def __repr__(self) -> str:
-        return (
-            f"{type(self).__name__}(ref={self._ref!r}, "
-            f"endpoint={str(self._endpoint)!r}, model={self._model!r}, "
-            f"api_key_env={self._api_key_env!r})"
-        )
+    @property
+    def api_key_env(self) -> str | None:
+        return self._api_key_env
 
-    @staticmethod
-    def preflight_dataset(dataset: DatasetVersion) -> None:
-        """Reject a dataset before any provider call if a case input is unusable."""
-        for case in dataset.cases:
-            try:
-                ModelTargetInput.model_validate_json(case.input.canonical, strict=True)
-            except (ValidationError, ValueError, TypeError):
-                raise ValueError(
-                    "every case input must be a model prompt or conversation"
-                ) from None
-
-    async def invoke(self, request: TargetRequest) -> object:
-        try:
-            payload = ModelTargetInput.model_validate_json(
-                request.input.canonical, strict=True
-            )
-        except (ValidationError, ValueError, TypeError):
-            raise _invocation_error(FailureCode.TARGET_REJECTED) from None
-
+    async def complete(self, body: dict[str, JsonValue]) -> ChatReply:
+        """Send one non-streaming chat completion and return its first choice."""
         headers = {"Content-Type": "application/json"}
         if self._api_key_env is not None:
             api_key = os.environ.get(self._api_key_env)
             if not api_key:
                 raise _invocation_error(FailureCode.TARGET_AUTHENTICATION)
             headers["Authorization"] = f"Bearer {api_key}"
-
         try:
             async with (
                 httpx.AsyncClient(
@@ -270,11 +212,11 @@ class OpenAICompatibleTarget:
                 client.stream(
                     "POST",
                     self._endpoint,
-                    content=canonical_json_bytes(self._request_body(payload)),
+                    content=canonical_json_bytes(body),
                     headers=headers,
                 ) as response,
             ):
-                return await self._map_response(response)
+                return await self._read_reply(response)
         except TargetInvocationError:
             raise
         except httpx.TimeoutException:
@@ -282,23 +224,7 @@ class OpenAICompatibleTarget:
         except httpx.TransportError:
             raise _invocation_error(FailureCode.TARGET_UNAVAILABLE) from None
 
-    def _request_body(self, payload: ModelTargetInput) -> dict[str, JsonValue]:
-        messages: list[JsonValue] = []
-        if self._system_prompt is not None:
-            messages.append({"role": "system", "content": self._system_prompt})
-        messages.extend(payload.chat_messages())
-        body: dict[str, JsonValue] = {
-            "max_tokens": self._max_output_tokens,
-            "messages": messages,
-            "model": self._model,
-            "stream": False,
-            "temperature": self._temperature,
-        }
-        if self._seed is not None:
-            body["seed"] = self._seed
-        return body
-
-    async def _map_response(self, response: httpx.Response) -> TargetResponse:
+    async def _read_reply(self, response: httpx.Response) -> ChatReply:
         failure = _status_failure(response.status_code)
         if failure is not None:
             raise failure
@@ -328,44 +254,14 @@ class OpenAICompatibleTarget:
             )
         except (CanonicalJsonError, UnicodeDecodeError, ValidationError, ValueError):
             raise _invocation_error(FailureCode.TARGET_PROTOCOL_ERROR) from None
-        return self._normalized(wire)
-
-    def _normalized(self, wire: _WireCompletion) -> TargetResponse:
         choice = wire.choices[0]
-        usage = TokenUsage(
-            input_units=wire.usage.prompt_tokens,
-            output_units=wire.usage.completion_tokens,
+        return ChatReply(
+            content=choice.message.content,
+            refusal=choice.message.refusal,
+            finish_reason=choice.finish_reason,
+            input_tokens=wire.usage.prompt_tokens,
+            output_tokens=wire.usage.completion_tokens,
         )
-        refusal_code: str | None = None
-        if choice.message.refusal:
-            refusal_code = "provider_refusal"
-        elif choice.finish_reason == "content_filter":
-            refusal_code = "content_filter"
-        if refusal_code is not None:
-            return TargetResponse(
-                output=CanonicalJson.from_value(None),
-                outcome=TargetOutcome.REFUSED,
-                refusal_code=refusal_code,
-                usage=usage,
-            )
-        content = choice.message.content
-        if content is None:
-            raise _invocation_error(FailureCode.TARGET_PROTOCOL_ERROR)
-        return TargetResponse(
-            output=CanonicalJson.from_value(self._output_value(content)),
-            outcome=TargetOutcome.COMPLETED,
-            usage=usage,
-        )
-
-    def _output_value(self, content: str) -> JsonValue:
-        if self._output_format is ModelOutputFormat.TEXT:
-            return content
-        try:
-            return parse_json(content)
-        except CanonicalJsonError:
-            # A reply that is not JSON is a model quality result, not a
-            # transport failure: keep the text so JSON scorers mark it wrong.
-            return content
 
     @classmethod
     def _validated_endpoint(
@@ -395,6 +291,188 @@ class OpenAICompatibleTarget:
         if path.endswith(cls._ENDPOINT_SUFFIX):
             raise ValueError("model base URL must not include /chat/completions")
         return url.copy_with(path=path + cls._ENDPOINT_SUFFIX)
+
+
+def validated_model_settings(
+    *,
+    model: str,
+    temperature: float,
+    max_output_tokens: int,
+    seed: int | None,
+) -> None:
+    """Check the sampling settings shared by the target and the judge."""
+    if not isinstance(model, str) or not _MODEL_NAME.fullmatch(model):
+        raise ValueError("model name is invalid")
+    if not _is_number(temperature) or not 0 <= temperature <= 2:
+        raise ValueError("temperature must be between 0 and 2")
+    if not _is_int(max_output_tokens) or not (
+        1 <= max_output_tokens <= MAX_OUTPUT_TOKENS
+    ):
+        raise ValueError("output token limit must be between 1 and 32,768")
+    if seed is not None and (not _is_int(seed) or not 0 <= seed <= _MAX_SEED):
+        raise ValueError("seed must be a non-negative 32-bit integer")
+
+
+class OpenAICompatibleTarget:
+    """Call one pinned model on an OpenAI-compatible ``/chat/completions`` API.
+
+    The target digest covers everything that changes what the model is asked:
+    the endpoint, model name, system prompt, sampling settings, output limit,
+    and output format. Credentials, timeouts, and response byte limits are
+    operational and excluded, so rotating a key or raising a timeout does not
+    create a new target.
+    """
+
+    _CONTRACT_VERSION: Final = "openai-chat-completions/v1"
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        api_key_env: str | None = None,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        max_output_tokens: int = 1_024,
+        seed: int | None = None,
+        output_format: ModelOutputFormat = ModelOutputFormat.TEXT,
+        name: str = "model/release",
+        revision: int = 1,
+        timeout_seconds: float = 60.0,
+        max_response_bytes: int = HARD_MAX_RESPONSE_BYTES,
+        allow_insecure_loopback: bool = False,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        client = ChatCompletionsClient(
+            base_url=base_url,
+            api_key_env=api_key_env,
+            timeout_seconds=timeout_seconds,
+            max_response_bytes=max_response_bytes,
+            allow_insecure_loopback=allow_insecure_loopback,
+            transport=transport,
+        )
+        validated_model_settings(
+            model=model,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            seed=seed,
+        )
+        if system_prompt is not None and not (
+            isinstance(system_prompt, str)
+            and 1 <= len(system_prompt) <= MAX_MESSAGE_CHARS
+        ):
+            raise ValueError("system prompt must be 1 to 32,000 characters")
+        if not isinstance(output_format, ModelOutputFormat):
+            raise ValueError("output format is invalid")
+
+        self._client = client
+        self._model = model
+        self._system_prompt = system_prompt
+        self._temperature = float(temperature)
+        self._max_output_tokens = max_output_tokens
+        self._seed = seed
+        self._output_format = output_format
+        self._ref = ArtifactRef(
+            kind=ArtifactKind.TARGET,
+            name=name,
+            revision=revision,
+            digest=sha256_digest(
+                {
+                    "contract": self._CONTRACT_VERSION,
+                    "endpoint": str(client.endpoint),
+                    "max_output_tokens": max_output_tokens,
+                    "model": model,
+                    "output_format": output_format.value,
+                    "seed": seed,
+                    "system_prompt": system_prompt,
+                    "temperature": self._temperature,
+                }
+            ),
+        )
+
+    @property
+    def ref(self) -> ArtifactRef:
+        return self._ref
+
+    def __repr__(self) -> str:
+        return (
+            f"{type(self).__name__}(ref={self._ref!r}, "
+            f"endpoint={str(self._client.endpoint)!r}, model={self._model!r}, "
+            f"api_key_env={self._client.api_key_env!r})"
+        )
+
+    @staticmethod
+    def preflight_dataset(dataset: DatasetVersion) -> None:
+        """Reject a dataset before any provider call if a case input is unusable."""
+        for case in dataset.cases:
+            try:
+                ModelTargetInput.model_validate_json(case.input.canonical, strict=True)
+            except (ValidationError, ValueError, TypeError):
+                raise ValueError(
+                    "every case input must be a model prompt or conversation"
+                ) from None
+
+    async def invoke(self, request: TargetRequest) -> object:
+        try:
+            payload = ModelTargetInput.model_validate_json(
+                request.input.canonical, strict=True
+            )
+        except (ValidationError, ValueError, TypeError):
+            raise _invocation_error(FailureCode.TARGET_REJECTED) from None
+        return self._normalized(
+            await self._client.complete(self._request_body(payload))
+        )
+
+    def _request_body(self, payload: ModelTargetInput) -> dict[str, JsonValue]:
+        messages: list[JsonValue] = []
+        if self._system_prompt is not None:
+            messages.append({"role": "system", "content": self._system_prompt})
+        messages.extend(payload.chat_messages())
+        body: dict[str, JsonValue] = {
+            "max_tokens": self._max_output_tokens,
+            "messages": messages,
+            "model": self._model,
+            "stream": False,
+            "temperature": self._temperature,
+        }
+        if self._seed is not None:
+            body["seed"] = self._seed
+        return body
+
+    def _normalized(self, reply: ChatReply) -> TargetResponse:
+        usage = TokenUsage(
+            input_units=reply.input_tokens,
+            output_units=reply.output_tokens,
+        )
+        refusal_code: str | None = None
+        if reply.refusal:
+            refusal_code = "provider_refusal"
+        elif reply.finish_reason == "content_filter":
+            refusal_code = "content_filter"
+        if refusal_code is not None:
+            return TargetResponse(
+                output=CanonicalJson.from_value(None),
+                outcome=TargetOutcome.REFUSED,
+                refusal_code=refusal_code,
+                usage=usage,
+            )
+        if reply.content is None:
+            raise _invocation_error(FailureCode.TARGET_PROTOCOL_ERROR)
+        return TargetResponse(
+            output=CanonicalJson.from_value(self._output_value(reply.content)),
+            outcome=TargetOutcome.COMPLETED,
+            usage=usage,
+        )
+
+    def _output_value(self, content: str) -> JsonValue:
+        if self._output_format is ModelOutputFormat.TEXT:
+            return content
+        try:
+            return parse_json(content)
+        except CanonicalJsonError:
+            # A reply that is not JSON is a model quality result, not a
+            # transport failure: keep the text so JSON scorers mark it wrong.
+            return content
 
 
 def _status_failure(status: int) -> TargetInvocationError | None:

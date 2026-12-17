@@ -54,7 +54,8 @@ setup, and the one-case starter workflow.
   gates, and explicitly launch offline runs or comparisons from the dashboard.
 - **Evaluates real models.** An opt-in CLI target calls any OpenAI-compatible
   chat API (OpenAI, Ollama, vLLM, and others), pins the model, prompt, and
-  sampling settings in its digest, and can run cases in parallel.
+  sampling settings in its digest, and can run cases in parallel. A model judge
+  can grade replies against your rubric, with the judge pinned the same way.
 - **Evaluates text-to-SQL behavior.** A pinned, bilingual 56-case DataBridge
   fixture checks decisions, unsafe-query rejection, and PostgreSQL result
   equivalence with restricted read-only replay.
@@ -191,7 +192,8 @@ See the [architecture and data flow](docs/architecture.md),
 - [Dashboard guide](dashboard/README.md) — local setup, screenshots, run submission,
   comparisons, and detailed gate review.
 - [Real model evaluation](docs/model-evaluation.md) — OpenAI-compatible
-  targets, pinned prompts, parallel cases, and the example release policy.
+  targets, pinned prompts, model judges, parallel cases, and the example
+  release policy.
 - [DataBridge walkthrough](docs/operations/databridge-evaluation.md) and
   [adapter design](docs/databridge-adapter.md) — fixture replay and opt-in live mode.
 - [Vercel deployment](docs/operations/vercel-static-demo.md) and

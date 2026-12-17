@@ -1,5 +1,6 @@
 """Dependency-inversion ports owned by the application layer."""
 
+from collections.abc import Awaitable
 from typing import Protocol
 
 from llm_eval_control_plane.domain import ArtifactRef, EvaluationCase, FailureCode
@@ -40,7 +41,12 @@ class TargetInvocationError(RuntimeError):
 
 
 class EvaluatorPort(Protocol):
-    """Score one validated target response deterministically."""
+    """Score one validated target response.
+
+    Built-in evaluators are deterministic and return observations directly. A
+    live evaluator, such as a model judge, may return an awaitable instead and
+    must set ``requires_live`` so offline runs reject it.
+    """
 
     @property
     def ref(self) -> ArtifactRef: ...
@@ -52,7 +58,7 @@ class EvaluatorPort(Protocol):
         self,
         case: EvaluationCase,
         target: TargetObservation,
-    ) -> tuple[MetricObservation, ...]: ...
+    ) -> tuple[MetricObservation, ...] | Awaitable[tuple[MetricObservation, ...]]: ...
 
 
 class RunRepository(Protocol):

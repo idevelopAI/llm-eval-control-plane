@@ -9,6 +9,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- `llm-eval model run --judge-rubric-file … --judge-model …` grades each reply
+  with a model judge against your rubric. The judge model, endpoint, rubric
+  text, metric name, and sampling settings are pinned in the evaluator digest;
+  only the score is stored, and unusable judge replies are errors that fail
+  coverage. Judges run only in live runs. See ADR 0018.
 - `llm-eval model run` evaluates a real model through any OpenAI-compatible
   chat completions API, such as OpenAI, Ollama, or vLLM. It requires
   `--allow-live`, reads the API key from a named environment variable, and pins

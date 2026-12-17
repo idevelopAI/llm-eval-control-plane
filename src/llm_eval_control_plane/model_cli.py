@@ -17,6 +17,7 @@ from llm_eval_control_plane.adapters import (
     build_evaluators,
     read_dataset_jsonl,
 )
+from llm_eval_control_plane.adapters.model_judge import ModelJudgeEvaluator
 from llm_eval_control_plane.adapters.openai_compatible import (
     MAX_MESSAGE_CHARS,
     MAX_OUTPUT_TOKENS,
@@ -25,6 +26,7 @@ from llm_eval_control_plane.adapters.openai_compatible import (
     OpenAICompatibleTarget,
 )
 from llm_eval_control_plane.application import (
+    EvaluatorPort,
     InProcessRunner,
     RunnerConfigurationError,
 )
@@ -53,7 +55,7 @@ _DEFAULT_SCORERS = (
     BuiltInEvaluatorKind.USAGE,
 )
 # UTF-8 needs at most four bytes per character.
-_MAX_SYSTEM_PROMPT_BYTES = MAX_MESSAGE_CHARS * 4
+_MAX_PROMPT_FILE_BYTES = MAX_MESSAGE_CHARS * 4
 
 
 @app.command("run")
@@ -157,6 +159,46 @@ def run_model_evaluation(
             help="Built-in scorer to run; repeat the option to select several.",
         ),
     ] = None,
+    judge_rubric_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--judge-rubric-file",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            resolve_path=True,
+            help="Grade each reply with a model judge using this UTF-8 rubric.",
+        ),
+    ] = None,
+    judge_model: Annotated[
+        str | None,
+        typer.Option("--judge-model", help="Judge model; required with a rubric."),
+    ] = None,
+    judge_base_url: Annotated[
+        str | None,
+        typer.Option(
+            "--judge-base-url", help="Judge API base URL; defaults to --base-url."
+        ),
+    ] = None,
+    judge_api_key_env: Annotated[
+        str | None,
+        typer.Option(
+            "--judge-api-key-env",
+            help="Judge API key variable; defaults to --api-key-env.",
+        ),
+    ] = None,
+    judge_metric: Annotated[
+        str,
+        typer.Option("--judge-metric", help="Metric name for judge scores."),
+    ] = "judge.score",
+    judge_name: Annotated[
+        str,
+        typer.Option("--judge-name", help="Stable logical judge evaluator name."),
+    ] = "judge/rubric",
+    judge_revision: Annotated[
+        int,
+        typer.Option("--judge-revision", min=1),
+    ] = 1,
     dataset_name: Annotated[
         str,
         typer.Option("--dataset-name", help="Stable logical dataset name."),
@@ -194,7 +236,7 @@ def run_model_evaluation(
         system_prompt = (
             None
             if system_prompt_file is None
-            else _read_system_prompt(system_prompt_file)
+            else _read_text(system_prompt_file, "system prompt")
         )
         target = OpenAICompatibleTarget(
             base_url=base_url,
@@ -210,6 +252,28 @@ def run_model_evaluation(
             timeout_seconds=timeout_seconds,
             allow_insecure_loopback=allow_insecure_loopback,
         )
+        evaluators: tuple[EvaluatorPort, ...] = build_evaluators(
+            tuple(scorers) if scorers else _DEFAULT_SCORERS
+        )
+        if judge_rubric_file is not None:
+            if judge_model is None:
+                raise ValueError("a judge rubric requires --judge-model")
+            evaluators = (
+                *evaluators,
+                ModelJudgeEvaluator(
+                    base_url=judge_base_url or base_url,
+                    model=judge_model,
+                    rubric=_read_text(judge_rubric_file, "judge rubric"),
+                    metric=judge_metric,
+                    api_key_env=judge_api_key_env or api_key_env,
+                    name=judge_name,
+                    revision=judge_revision,
+                    timeout_seconds=timeout_seconds,
+                    allow_insecure_loopback=allow_insecure_loopback,
+                ),
+            )
+        elif judge_model is not None or judge_base_url is not None:
+            raise ValueError("judge options require --judge-rubric-file")
         dataset_version = read_dataset_jsonl(
             dataset,
             name=dataset_name,
@@ -221,9 +285,7 @@ def run_model_evaluation(
                 run_id=run_id,
                 dataset=dataset_version,
                 target=target,
-                evaluators=build_evaluators(
-                    tuple(scorers) if scorers else _DEFAULT_SCORERS
-                ),
+                evaluators=evaluators,
                 execution_mode=ExecutionMode.LIVE,
                 max_concurrency=concurrency,
             )
@@ -246,14 +308,14 @@ def run_model_evaluation(
         raise typer.Exit(code=1)
 
 
-def _read_system_prompt(path: Path) -> str:
+def _read_text(path: Path, label: str) -> str:
     raw = path.read_bytes()
-    if len(raw) > _MAX_SYSTEM_PROMPT_BYTES:
-        raise ValueError("system prompt must be 1 to 32,000 characters")
+    if len(raw) > _MAX_PROMPT_FILE_BYTES:
+        raise ValueError(f"{label} must be 1 to 32,000 characters")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
-        raise ValueError("system prompt must be UTF-8 text") from None
+        raise ValueError(f"{label} must be UTF-8 text") from None
 
 
 def _is_safe_message(error: Exception) -> bool:

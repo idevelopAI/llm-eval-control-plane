@@ -39,6 +39,11 @@ class FakeModelServer:
                     server.authorization.append(self.headers.get("Authorization"))
                 prompt = body["messages"][-1]["content"]
                 status, reply = server.replies.get(prompt, (200, "unknown"))
+                if "Grade the response" in body["messages"][0]["content"]:
+                    # Act as the judge: full marks when the reply matches.
+                    graded = json.loads(prompt)
+                    correct = graded["response"] == graded["expected"]
+                    status, reply = 200, json.dumps({"score": 1 if correct else 0})
                 payload = json.dumps(
                     {
                         "id": "chatcmpl-local",
@@ -363,3 +368,82 @@ def test_documented_example_blocks_a_model_that_regresses_in_german(
     code, _, stderr = compare("candidate-serial")
     assert code == 2
     assert "concurrency must match" in stderr
+
+
+def test_model_judge_grades_each_reply_and_is_pinned_in_the_run(
+    tmp_path: Path, model_server: FakeModelServer
+) -> None:
+    rubric = tmp_path / "rubric.txt"
+    rubric.write_text("Score 1 only when the response equals the expected answer.")
+    dataset = write_dataset(tmp_path / "math.jsonl", prompt_rows(4))
+    for index in range(4):
+        model_server.replies[f"What is {index} + {index}?"] = (200, str(index * 2))
+    model_server.replies["What is 3 + 3?"] = (200, "seven")
+    store = tmp_path / "store"
+
+    code, stdout, stderr = run(
+        str(dataset),
+        "--run-id",
+        "judged",
+        "--base-url",
+        model_server.base_url,
+        "--model",
+        "target-model",
+        "--judge-rubric-file",
+        str(rubric),
+        "--judge-model",
+        "judge-model",
+        "--judge-metric",
+        "judge.correct",
+        "--scorer",
+        "exact_match",
+        "--concurrency",
+        "2",
+        "--allow-live",
+        "--allow-insecure-loopback",
+        "--store",
+        str(store),
+    )
+
+    assert code == 0, stderr
+    metrics = {m["metric"]: m for m in json.loads(stdout)["metrics"]}
+    assert metrics["judge.correct"]["mean"] == 0.75
+    assert metrics["judge.correct"]["scored"] == 4
+    assert metrics["quality.exact_match"]["mean"] == 0.75
+    judge_requests = [r for r in model_server.requests if r["model"] == "judge-model"]
+    assert len(judge_requests) == 4
+    assert len(model_server.requests) == 8
+
+    stored = FilesystemRunRepository(store).get("judged")
+    assert [ref.name for ref in stored.evaluators] == [
+        "builtin/exact_match",
+        "judge/rubric",
+    ]
+
+
+def test_judge_options_must_come_together(
+    tmp_path: Path, model_server: FakeModelServer
+) -> None:
+    dataset = write_dataset(tmp_path / "math.jsonl", prompt_rows(1))
+    rubric = tmp_path / "rubric.txt"
+    rubric.write_text("Score it.")
+    common = [
+        str(dataset),
+        "--run-id",
+        "r",
+        "--base-url",
+        model_server.base_url,
+        "--model",
+        "m",
+        "--allow-live",
+        "--allow-insecure-loopback",
+    ]
+
+    code, _, stderr = run(*common, "--judge-rubric-file", str(rubric))
+    assert code == 2
+    assert "requires --judge-model" in stderr
+
+    code, _, stderr = run(*common, "--judge-model", "judge")
+    assert code == 2
+    assert "require --judge-rubric-file" in stderr
+    assert model_server.requests == []
