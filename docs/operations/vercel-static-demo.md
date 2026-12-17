@@ -58,6 +58,40 @@ alternative upload must be explicitly scoped to the existing project, with
 The deployment's **Redeploy** action reuses the same source with current project
 settings; it does not upload changed local files.
 
+## Scripted deploy and verification
+
+`pnpm run deploy:demo` runs the steps above and the live checks in
+[Verification and rollback](#verification-and-rollback) as one command. Run it
+from `dashboard/` with the Vercel CLI signed in:
+
+```bash
+# Check, build, and inspect the upload without deploying.
+VERCEL_SCOPE=YOUR_EXISTING_HOBBY_WORKSPACE pnpm run deploy:demo --dry-run
+
+# Deploy reviewed main and verify it. Asks before publishing.
+VERCEL_SCOPE=YOUR_EXISTING_HOBBY_WORKSPACE pnpm run deploy:demo --title "Short title"
+
+# Re-verify the live site against the out/ that was just deployed.
+VERCEL_SCOPE=YOUR_EXISTING_HOBBY_WORKSPACE pnpm run deploy:demo --verify-only
+```
+
+A production deploy refuses uncommitted changes and any commit other than
+`origin/main`. It then runs the frozen install, `pnpm run check`, and
+`pnpm audit`, and compares the dry-run upload with `out/` (the empty
+`_next/<build-id>/` directory that Next.js leaves is allowed). It confirms the
+toolbar overrides are off and the project has no Git link, and records the
+current production deployment as the rollback target. It deploys only after
+you confirm, or with `--yes`. After the deploy, it checks that both origins
+serve the new deployment and repeats every live check above, including a
+byte-for-byte comparison of all public files. If a live check fails, it prints
+the `vercel rollback` command for the recorded target. On success it prints the
+release-record entry, with the manifest hash, for this file's
+[Release record](#release-record); fill in its title and source description.
+
+Each build has a new Next.js build ID, so `--verify-only` compares the live
+site only with the `out/` directory that was deployed, not with a later build.
+`VERCEL_PROJECT` and `VERCEL_BIN` override the project name and CLI path.
+
 ## Cost and access boundary
 
 Use [Vercel Hobby](https://vercel.com/docs/plans/hobby) only for eligible personal,

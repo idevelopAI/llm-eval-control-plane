@@ -14,6 +14,7 @@
     "build:vercel": "pnpm run build",
     "test:static": "node --test scripts/static-demo.checks.mjs",
     "test:lint-toolchain": "node --test scripts/lint-toolchain.checks.mjs",
+    "test:tooling": "node --test scripts/tooling.checks.mjs",
     "start": "node scripts/serve-static-demo.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "typecheck": "tsc --noEmit",
@@ -21,7 +22,9 @@
     "smoke:public": "node scripts/smoke-public-runtime.mjs",
     "smoke:dev": "node scripts/smoke-local-dev.mjs",
     "verify:public-build": "node scripts/verify-static-demo.mjs",
-    "check": "pnpm run api:check && pnpm run test:lint-toolchain && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:static && pnpm run build && pnpm run smoke:public && pnpm run smoke:dev"
+    "port:next-patch": "node scripts/port-next-lint-patch.mjs",
+    "deploy:demo": "node scripts/deploy-demo.mjs",
+    "check": "pnpm run api:check && pnpm run test:lint-toolchain && pnpm run test:tooling && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:static && pnpm run build && pnpm run smoke:public && pnpm run smoke:dev"
   },
   "dependencies": {
     "@fontsource-variable/ibm-plex-sans": "5.3.1",

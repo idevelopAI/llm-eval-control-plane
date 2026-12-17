@@ -2,8 +2,8 @@
 
 The dashboard uses one ESLint working directory (`dashboard/`), not Next.js's
 optional `settings.next.rootDir` monorepo discovery. The exact-version patch for
-`@next/eslint-plugin-next@16.5.0` removes that unused glob-discovery code and its
-only `fast-glob` import. The scoped override removes the now-unused dependency,
+`@next/eslint-plugin-next` (the version named in `pnpm-workspace.yaml`) removes
+that unused glob-discovery code and its only `fast-glob` import. The scoped override removes the now-unused dependency,
 including its `micromatch > braces` chain, from the installed graph.
 
 This remediates this repository's exposure to
@@ -30,15 +30,27 @@ exact-version/custom-root regression tests to match the reviewed upstream
 behavior while retaining the lint-diagnostic checks. Regenerate the lockfile,
 perform a fresh frozen installation, and run the full audit and dashboard checks.
 
-If the upstream chain is still affected, explicitly review and port this small
-patch to the new exact plugin version. Versions 16.4.5, 16.4.6, and 16.5.0 still pin
-`fast-glob` 3.3.1, so the patch was ported unchanged from 16.4.2 each time;
-pnpm verified that it applies, and `test:lint-toolchain` checks the result.
+If the upstream chain is still affected, port this small patch to the new exact
+plugin version from `dashboard/`:
+
+```bash
+pnpm run port:next-patch <version>
+```
+
+The script checks that the new plugin still depends on `fast-glob` and stops if
+it does not, because the patch should then be removed instead. Otherwise it
+moves `next` and `eslint-config-next` together, renames the patch file, its
+`pnpm-workspace.yaml` entry, and the scoped override, and updates the
+exact-version check. It then runs `pnpm install`, which fails if the patch no
+longer applies, and `pnpm run test:lint-toolchain`. Review the diff and run
+`pnpm run check` before committing. Every release from 16.4.2 through 16.5.0
+pinned `fast-glob` 3.3.1 and took the patch unchanged.
 
 Dependabot cannot do this port. When it tries to move `next` and
 `eslint-config-next` past the patched plugin version, pnpm stops with
 `ERR_PNPM_UNUSED_PATCH` and the dashboard update job fails. Treat that error
-as the signal to port the patch by hand, together with `eslint-config-next`.
+as the signal to run `pnpm run port:next-patch <version>` and open the update
+yourself, then close Dependabot's pull request.
 Never broaden the patch or override to all future versions merely to make an
 upgrade install. Supporting a monorepo
 or custom roots also requires a separate reviewed change; do not remove the

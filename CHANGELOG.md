@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Added
+
+- `pnpm run port:next-patch <version>` ports the Next.js lint-plugin security
+  patch to a new Next.js release in one step and proves it still applies.
+- `pnpm run deploy:demo` checks, deploys, and verifies the static demo on both
+  Vercel origins and prints the release-record entry. `--dry-run` and
+  `--verify-only` deploy nothing.
+
 ## [0.1.3] - 2026-12-17
 
 ### Changed
