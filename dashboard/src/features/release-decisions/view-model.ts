@@ -200,13 +200,26 @@ function aggregatesMatch(
   );
 }
 
+type GateFailureCode = ReleaseDecision['gates'][number]['failure_codes'][number];
+
+/** True when both sides scored at least the gate's optional case floor. */
+export function gateHasEnoughCases(gate: ReleaseDecision['gates'][number]): boolean {
+  return (
+    gate.min_cases == null ||
+    Math.min(gate.aggregate.baseline.scored, gate.aggregate.candidate.scored) >=
+      gate.min_cases
+  );
+}
+
 function gateIsConsistent(gate: ReleaseDecision['gates'][number]): boolean {
   const expectedFailures = [
     !gate.coverage_passed ? 'coverage' : null,
+    !gateHasEnoughCases(gate) ? 'insufficient_evidence' : null,
     !gate.threshold_passed ? 'threshold' : null,
     !gate.regression_passed ? 'regression' : null,
-  ].filter((value): value is 'coverage' | 'threshold' | 'regression' => value != null);
+  ].filter((value): value is GateFailureCode => value != null);
   return (
+    (gate.min_cases == null || gate.evidence != null) &&
     aggregateIsInternallyConsistent(gate.aggregate) &&
     gate.metric === gate.aggregate.metric &&
     (gate.slice ?? null) === (gate.aggregate.slice ?? null) &&

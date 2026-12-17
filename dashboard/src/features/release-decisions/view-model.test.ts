@@ -204,3 +204,33 @@ describe('buildReleaseDashboardModel', () => {
     ).toThrow('Release dashboard evidence is inconsistent.');
   });
 });
+
+describe('gate case floors', () => {
+  const [gate] = releaseDecision.gates;
+  const build = (update: Record<string, unknown>) =>
+    buildReleaseDashboardModel({
+      cases: null,
+      decision: { ...releaseDecision, gates: [{ ...gate, ...update }] },
+      distributions: releaseDistributions,
+      projectId: 'project-alpha',
+    });
+  const evidence = { confidence_level: 0.95, paired_cases: 1 };
+  const scored = gate.aggregate.candidate.scored;
+
+  it('requires insufficient_evidence exactly when a side is below the floor', () => {
+    expect(
+      build({
+        evidence,
+        failure_codes: ['insufficient_evidence', 'threshold', 'regression'],
+        min_cases: scored + 1,
+      }).gates[0]?.gate.min_cases,
+    ).toBe(scored + 1);
+    expect(build({ evidence, min_cases: scored }).gates).toHaveLength(1);
+    expect(() => build({ evidence, min_cases: scored + 1 })).toThrow(
+      'Release dashboard evidence is inconsistent.',
+    );
+    expect(() => build({ min_cases: scored })).toThrow(
+      'Release dashboard evidence is inconsistent.',
+    );
+  });
+});

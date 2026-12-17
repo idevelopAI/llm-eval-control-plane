@@ -24,6 +24,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `GET /v1/release-decisions/{decision_id}/report?format=json|markdown|junit`
   returns the same score-only report as `llm-eval suite compare`. The API
   contract version moves from 1.7.0 to 1.8.0 for this addition.
+- Every new gate result records its evidence strength: the number of paired
+  cases and an approximate 95% range for the mean case delta. Reports and the
+  dashboard show it, so a regression that sits inside case-to-case variation is
+  visible. The range never changes a gate's status. See
+  [ADR 0016](docs/adr/0016-gate-evidence-strength.md).
+- Gates accept an optional `min_cases`. A gate whose baseline or candidate
+  scores fewer cases fails with the new `insufficient_evidence` code. The API
+  contract version moves to 1.9.0.
+
+### Changed
+
+- New release decisions use the `release-decision/v4` digest envelope, so their
+  digests differ from earlier releases for the same inputs. Existing decisions,
+  and suites without `min_cases`, keep their bytes and digests.
 
 ## [0.1.3] - 2026-12-17
 

@@ -63,6 +63,13 @@ absolute budget in metric units. Every gate also requires matching scored and
 skipped coverage with no execution errors, so a technical failure cannot be
 mistaken for a good score.
 
+Each gate in the report also lists its paired case count and an approximate
+95% range for the mean case delta. The refusal gate's range, about `-0.42` to
+`+0.17` over 8 cases, shows that a single changed answer moves that score a
+long way. To stop a thin slice from passing, add `"min_cases": N` to a gate;
+the gate then fails with `insufficient_evidence` when either side scores fewer
+than `N` cases. See [ADR 0016](adr/0016-gate-evidence-strength.md).
+
 Reports support `--format json`, `--format markdown`, and `--format junit`.
 Use `--output PATH` to create a new report file; existing files are never
 overwritten. Reports include artifact identities, metrics, slice names, and case

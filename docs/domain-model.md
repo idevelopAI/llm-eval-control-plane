@@ -396,6 +396,13 @@ when `delta >= -allowed_regression`; a lower-is-better regression passes when
 machine-precision noise at an exact numeric boundary and is not a user-visible
 regression allowance.
 
+`min_cases` is optional. When set, both baseline and candidate must score at
+least that many cases in the gate scope, or the gate fails with
+`insufficient_evidence`. Each new gate result also carries `evidence`: the
+number of paired scored cases and, from two pairs up, an approximate 95%
+Student-t range for the mean case delta. The range is descriptive and never
+changes a gate's status ([ADR 0016](adr/0016-gate-evidence-strength.md)).
+
 When `slice` is absent, a gate covers the whole dataset. When present, it covers
 exactly the cases carrying that slice label. Empty or unknown gate slices are
 configuration errors rather than zero-valued aggregates. A policy cannot define

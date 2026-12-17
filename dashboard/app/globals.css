@@ -965,7 +965,7 @@ main {
   display: grid;
   width: 100%;
   min-height: 88px;
-  grid-template-columns: 30px minmax(165px, 1.1fr) minmax(230px, 1.3fr) 78px minmax(142px, 0.8fr) minmax(130px, 0.75fr);
+  grid-template-columns: 30px minmax(165px, 1.1fr) minmax(230px, 1.3fr) 112px minmax(142px, 0.8fr) minmax(130px, 0.75fr);
   align-items: center;
   gap: 14px;
   padding: 14px;
@@ -1119,6 +1119,25 @@ main {
   font-size: 11px;
   font-style: normal;
 }
+
+.delta-range {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.delta-range > span {
+  display: block;
+}
+
+.delta-range-values {
+  white-space: nowrap;
+}
+
 
 .gate-outcome {
   padding-left: 14px;

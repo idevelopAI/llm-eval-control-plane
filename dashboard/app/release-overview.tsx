@@ -116,6 +116,23 @@ function gateScope(gate: GateView) {
   return gate.gate.slice ?? 'all cases';
 }
 
+const failureLabels: Readonly<
+  Record<GateView['gate']['failure_codes'][number], string>
+> = {
+  coverage: 'coverage failed',
+  insufficient_evidence: 'not enough cases',
+  regression: 'regression failed',
+  threshold: 'threshold failed',
+};
+
+/** Below this many scored cases, the ledger says how much one case weighs. */
+const SMALL_SAMPLE_CASES = 20;
+
+function caseWeight(scored: number) {
+  const percent = 100 / scored;
+  return `${Number.isInteger(percent) ? percent : percent.toFixed(1)}%`;
+}
+
 function changeLabel(
   value: NonNullable<ReleaseDashboardModel['cases']>[number]['change'],
 ) {
@@ -740,6 +757,18 @@ export function ReleaseOverviewView({
                       <span className="delta-cell">
                         <small>Delta</small>
                         <strong>{formatDelta(aggregate.delta)}</strong>
+                        {item.gate.evidence?.delta_interval ? (
+                          <em
+                            className="delta-range"
+                            title="Approximate 95% range for the mean case delta. It does not change the gate result."
+                          >
+                            <span>95% range</span>{' '}
+                            <span className="delta-range-values">
+                              {formatDelta(item.gate.evidence.delta_interval.lower)} to{' '}
+                              {formatDelta(item.gate.evidence.delta_interval.upper)}
+                            </span>
+                          </em>
+                        ) : null}
                       </span>
                       <span className="coverage-cell">
                         <small>Scored / attempted</small>
@@ -748,8 +777,15 @@ export function ReleaseOverviewView({
                           <span aria-hidden="true"> ↔ </span>
                           {aggregate.candidate.scored}/{aggregate.candidate.attempted}
                         </strong>
-                        {aggregate.candidate.scored < 20 ? (
-                          <em>Small sample · descriptive result</em>
+                        {aggregate.candidate.scored > 0 &&
+                        aggregate.candidate.scored < SMALL_SAMPLE_CASES ? (
+                          <em>
+                            Small sample · each case is{' '}
+                            {caseWeight(aggregate.candidate.scored)} of the mean
+                          </em>
+                        ) : null}
+                        {item.gate.min_cases != null ? (
+                          <em>Needs at least {item.gate.min_cases} scored cases</em>
                         ) : null}
                       </span>
                       <span className="gate-outcome">
@@ -757,7 +793,7 @@ export function ReleaseOverviewView({
                         {isFailed ? (
                           <span>
                             {item.gate.failure_codes.map((code) => (
-                              <small key={code}>{code} failed</small>
+                              <small key={code}>{failureLabels[code]}</small>
                             ))}
                           </span>
                         ) : (

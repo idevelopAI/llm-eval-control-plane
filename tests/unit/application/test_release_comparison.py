@@ -24,9 +24,12 @@ from llm_eval_control_plane.domain import (
     ExecutionMode,
     FailureCode,
     FailureStage,
+    GateEvidence,
+    GateFailureCode,
     GateStatus,
     MetricDirection,
     MetricGate,
+    ReleaseDecision,
     ReleaseStatus,
     RunResult,
     SuiteEvaluator,
@@ -746,3 +749,47 @@ def test_compare_runs_recomputes_and_verifies_stored_aggregates() -> None:
             baseline=inconsistent,
             candidate=candidate,
         )
+
+
+def test_comparison_records_gate_evidence_and_case_floor() -> None:
+    baseline, candidate = compared()
+    floored = (
+        MetricGate(
+            metric="quality.exact_match",
+            direction=MetricDirection.HIGHER_IS_BETTER,
+            threshold=0.6,
+            allowed_regression=0.34,
+            min_cases=3,
+        ),
+        MetricGate(
+            metric="safety.refusal_correct",
+            slice="safety/refusal",
+            direction=MetricDirection.HIGHER_IS_BETTER,
+            threshold=0.0,
+            allowed_regression=1.0,
+            min_cases=2,
+        ),
+    )
+
+    decision = compare_runs(
+        spec=policy(baseline, candidate, gates=floored),
+        dataset=fixture_dataset(),
+        baseline=baseline,
+        candidate=candidate,
+    )
+
+    gates = {(gate.metric, gate.slice): gate for gate in decision.gates}
+    quality = gates[("quality.exact_match", None)]
+    refusal = gates[("safety.refusal_correct", "safety/refusal")]
+    assert quality.status is GateStatus.PASSED
+    assert quality.min_cases == 3
+    assert quality.evidence is not None
+    assert quality.evidence.paired_cases == 3
+    assert quality.evidence.delta_interval is not None
+    assert quality.aggregate.delta is not None
+    assert quality.evidence.delta_interval.lower < quality.aggregate.delta < 0
+    assert refusal.status is GateStatus.FAILED
+    assert refusal.failure_codes == (GateFailureCode.INSUFFICIENT_EVIDENCE,)
+    assert refusal.evidence == GateEvidence(paired_cases=1)
+    assert decision.status is ReleaseStatus.FAILED
+    assert ReleaseDecision.model_validate_json(decision.model_dump_json()) == decision

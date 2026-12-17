@@ -659,3 +659,23 @@ def test_suite_telemetry_uses_templates_not_protocol_content(
     assert "private-protocol" not in telemetry.render_metrics().body.decode()
     assert "private-target" not in "".join(lines)
     assert "private-target" not in telemetry.render_metrics().body.decode()
+
+
+def test_suite_gate_case_floor_registers_and_rejects_invalid_values(
+    api_harness: ApiHarness,
+    dataset_body: dict[str, object],
+) -> None:
+    body = _suite_body(api_harness, dataset_body)
+    for invalid in (0, 1_001, "2", 1.5):
+        body["gates"][0]["min_cases"] = invalid
+        rejected = api_harness.client.post("/v1/suites", json=body)
+        assert rejected.status_code == 422
+    body["gates"][0]["min_cases"] = 2
+    response = api_harness.client.post("/v1/suites", json=body)
+    assert response.status_code == 201
+    document = response.json()
+    assert document["gates"][0]["min_cases"] == 2
+    assert (
+        document["digest"] == SuiteCreateRequest.model_validate(body).to_domain().digest
+    )
+    assert api_harness.repository.jobs == {}

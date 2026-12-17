@@ -8,8 +8,10 @@ from llm_eval_control_plane.domain import (
     CaseChange,
     ComparisonValue,
     ComparisonValueStatus,
+    DeltaInterval,
     ExecutionMode,
     GateCaseComparison,
+    GateEvidence,
     GateFailureCode,
     GateResult,
     GateStatus,
@@ -422,3 +424,147 @@ def test_decision_serializer_preserves_descriptive_schema_and_field_selection() 
         "spec_name": "release-policy"
     }
     assert "suite" not in decision(suite=SUITE).model_dump(exclude={"suite"})
+
+
+def evidence_decision(
+    *,
+    min_cases: int | None = None,
+    suite: ArtifactRef | None = None,
+    execution_mode: ExecutionMode = ExecutionMode.OFFLINE_DETERMINISTIC_FIXTURE,
+) -> ReleaseDecision:
+    cases = (
+        case_comparison(),
+        case_comparison().model_copy(
+            update={
+                "case_id": "case-002",
+                "candidate": ComparisonValue(
+                    status=ComparisonValueStatus.SCORED, value=1.0
+                ),
+                "delta": 0.0,
+                "candidate_passed": True,
+                "change": CaseChange.UNCHANGED_PASSING,
+            }
+        ),
+    )
+    item = aggregate()
+    sufficient = min_cases is None or min_cases <= 10
+    failures = () if sufficient else (GateFailureCode.INSUFFICIENT_EVIDENCE,)
+    gate = gate_result().model_copy(
+        update={
+            "min_cases": min_cases,
+            "evidence": GateEvidence.from_deltas((-1.0, 0.0)),
+            "failure_codes": failures,
+            "status": GateStatus.PASSED if sufficient else GateStatus.FAILED,
+        }
+    )
+    return ReleaseDecision.create(
+        spec_name="release-policy",
+        dataset=DATASET,
+        baseline=BASELINE,
+        candidate=CANDIDATE,
+        baseline_run_id="baseline",
+        candidate_run_id="candidate",
+        baseline_result_digest="sha256:" + "b" * 64,
+        candidate_result_digest="sha256:" + "c" * 64,
+        aggregates=(item,),
+        gates=(GateResult.model_validate(gate.model_dump()),),
+        cases=cases,
+        execution_mode=execution_mode,
+        suite=suite,
+    )
+
+
+def test_gate_evidence_requires_an_interval_exactly_for_two_or_more_pairs() -> None:
+    assert GateEvidence.from_deltas(()).delta_interval is None
+    assert GateEvidence.from_deltas((0.5,)) == GateEvidence(paired_cases=1)
+    two = GateEvidence.from_deltas((-1.0, 0.0))
+    assert two.paired_cases == 2
+    assert two.confidence_level == 0.95
+    assert two.delta_interval is not None
+    assert two.delta_interval.lower < -0.5 < two.delta_interval.upper
+    with raises(ValidationError, match="exactly for two or more"):
+        GateEvidence(paired_cases=2)
+    with raises(ValidationError, match="exactly for two or more"):
+        GateEvidence(paired_cases=1, delta_interval=DeltaInterval(lower=0.0, upper=0.0))
+    with raises(ValidationError, match="lower bound exceeds"):
+        DeltaInterval(lower=1.0, upper=0.0)
+    with raises(ValidationError, match="fixed 95%"):
+        GateEvidence(paired_cases=1, confidence_level=0.9)
+
+
+def test_gate_case_floor_adds_an_insufficient_evidence_failure() -> None:
+    base = gate_result().model_dump()
+    base["evidence"] = GateEvidence.from_deltas((0.0, 0.0)).model_dump()
+    with raises(ValidationError, match="requires gate evidence"):
+        GateResult.model_validate({**gate_result().model_dump(), "min_cases": 5})
+    assert GateResult.model_validate({**base, "min_cases": 10}).evidence_sufficient
+    with raises(ValidationError, match="failure codes do not match"):
+        GateResult.model_validate({**base, "min_cases": 11})
+    short = GateResult.model_validate(
+        {
+            **base,
+            "min_cases": 11,
+            "regression_passed": False,
+            "status": GateStatus.FAILED,
+            "failure_codes": (
+                GateFailureCode.INSUFFICIENT_EVIDENCE,
+                GateFailureCode.REGRESSION,
+            ),
+        }
+    )
+    assert not short.evidence_sufficient
+    for invalid in (0, 1_001, "5"):
+        with raises(ValidationError):
+            GateResult.model_validate({**base, "min_cases": invalid})
+
+
+def test_evidence_decisions_use_v4_digest_and_recompute_evidence() -> None:
+    release = evidence_decision()
+    payload = release.model_dump(mode="json")
+    assert payload["gates"][0]["evidence"]["paired_cases"] == 2
+    assert "min_cases" not in payload["gates"][0]
+    assert ReleaseDecision.model_validate_json(release.model_dump_json()) == release
+    assert release.decision_digest != evidence_decision(suite=SUITE).decision_digest
+    assert (
+        release.decision_digest
+        != evidence_decision(execution_mode=ExecutionMode.LIVE).decision_digest
+    )
+    assert (
+        evidence_decision(min_cases=3).model_dump(mode="json")["gates"][0]["min_cases"]
+        == 3
+    )
+    assert evidence_decision(min_cases=11).status is ReleaseStatus.FAILED
+
+    tampered = release.model_dump()
+    tampered["gates"][0]["evidence"]["delta_interval"]["upper"] = 5.0
+    with raises(ValidationError, match="evidence does not match case"):
+        ReleaseDecision.model_validate(tampered)
+
+    stripped = release.model_dump()
+    stripped["gates"][0].pop("evidence")
+    with raises(ValidationError, match="digest does not match"):
+        ReleaseDecision.model_validate(stripped)
+
+
+def test_decision_gate_evidence_is_all_or_none() -> None:
+    release = evidence_decision()
+    legacy = gate_result().model_copy(
+        update={
+            "metric": "quality.other",
+            "aggregate": aggregate().model_copy(update={"metric": "quality.other"}),
+        }
+    )
+    with raises(ValidationError, match="all-or-none"):
+        ReleaseDecision.create(
+            spec_name="release-policy",
+            dataset=DATASET,
+            baseline=BASELINE,
+            candidate=CANDIDATE,
+            baseline_run_id="baseline",
+            candidate_run_id="candidate",
+            baseline_result_digest="sha256:" + "b" * 64,
+            candidate_result_digest="sha256:" + "c" * 64,
+            aggregates=(*release.aggregates, legacy.aggregate),
+            gates=(*release.gates, GateResult.model_validate(legacy.model_dump())),
+            cases=release.cases,
+        )

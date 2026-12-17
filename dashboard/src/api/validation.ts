@@ -28,7 +28,12 @@ const EXECUTION_MODES = new Set([
   'offline_mock',
   'live',
 ]);
-const FAILURE_CODES = new Set(['coverage', 'threshold', 'regression']);
+const FAILURE_CODES = new Set([
+  'coverage',
+  'insufficient_evidence',
+  'threshold',
+  'regression',
+]);
 const METRIC_DIRECTIONS = new Set(['higher_is_better', 'lower_is_better']);
 const RELEASE_STATUSES = new Set(['passed', 'failed']);
 
@@ -135,6 +140,42 @@ function isAggregate(value: unknown): boolean {
   );
 }
 
+function isDeltaInterval(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    hasOnlyKeys(value, ['lower', 'upper']) &&
+    isFiniteNumber(value.lower) &&
+    isFiniteNumber(value.upper) &&
+    value.lower <= value.upper
+  );
+}
+
+function isOptionalGateEvidence(value: unknown): boolean {
+  if (value === undefined || value === null) {
+    return true;
+  }
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(value, ['confidence_level', 'delta_interval', 'paired_cases']) ||
+    value.confidence_level !== 0.95 ||
+    !isCount(value.paired_cases)
+  ) {
+    return false;
+  }
+  const interval = value.delta_interval;
+  return value.paired_cases >= 2
+    ? isDeltaInterval(interval)
+    : interval === undefined || interval === null;
+}
+
+function isOptionalMinCases(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (isCount(value) && value >= 1 && value <= 1000)
+  );
+}
+
 function isGate(value: unknown): boolean {
   return (
     isRecord(value) &&
@@ -143,8 +184,10 @@ function isGate(value: unknown): boolean {
       'allowed_regression',
       'coverage_passed',
       'direction',
+      'evidence',
       'failure_codes',
       'metric',
+      'min_cases',
       'regression_passed',
       'slice',
       'status',
@@ -154,6 +197,8 @@ function isGate(value: unknown): boolean {
     isAggregate(value.aggregate) &&
     isFiniteNumber(value.allowed_regression) &&
     typeof value.coverage_passed === 'boolean' &&
+    isOptionalGateEvidence(value.evidence) &&
+    isOptionalMinCases(value.min_cases) &&
     isString(value.direction) &&
     METRIC_DIRECTIONS.has(value.direction) &&
     Array.isArray(value.failure_codes) &&

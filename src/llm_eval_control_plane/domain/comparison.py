@@ -23,10 +23,18 @@ from llm_eval_control_plane.domain.artifacts import (
 )
 from llm_eval_control_plane.domain.canonical import sha256_digest
 from llm_eval_control_plane.domain.datasets import CaseId, SliceLabel
-from llm_eval_control_plane.domain.evaluation import MetricDirection, MetricName
+from llm_eval_control_plane.domain.evaluation import (
+    GateMinCases,
+    MetricDirection,
+    MetricName,
+)
 from llm_eval_control_plane.domain.execution import RunId
 from llm_eval_control_plane.domain.models import FrozenModel
 from llm_eval_control_plane.domain.results import ExecutionMode
+from llm_eval_control_plane.domain.statistics import (
+    CONFIDENCE_LEVEL,
+    paired_mean_interval,
+)
 
 
 class ComparisonValueStatus(StrEnum):
@@ -151,6 +159,7 @@ class GateFailureCode(StrEnum):
     """Stable reason a release gate did not pass."""
 
     COVERAGE = "coverage"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
     THRESHOLD = "threshold"
     REGRESSION = "regression"
 
@@ -158,6 +167,62 @@ class GateFailureCode(StrEnum):
 class GateStatus(StrEnum):
     PASSED = "passed"
     FAILED = "failed"
+
+
+class DeltaInterval(FrozenModel):
+    """Approximate confidence bounds for a mean candidate-minus-baseline delta."""
+
+    lower: FiniteFloat
+    upper: FiniteFloat
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> Self:
+        if self.lower > self.upper:
+            raise ValueError("delta interval lower bound exceeds its upper bound")
+        return self
+
+
+class GateEvidence(FrozenModel):
+    """Descriptive strength of the paired case evidence behind one gate."""
+
+    paired_cases: NonNegativeInt
+    confidence_level: FiniteFloat = CONFIDENCE_LEVEL
+    delta_interval: DeltaInterval | None = None
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> Self:
+        if self.confidence_level != CONFIDENCE_LEVEL:
+            raise ValueError("gate evidence uses a fixed 95% confidence level")
+        if (self.paired_cases >= 2) != (self.delta_interval is not None):
+            raise ValueError("a delta interval exists exactly for two or more pairs")
+        return self
+
+    @classmethod
+    def from_deltas(cls, deltas: tuple[float, ...]) -> GateEvidence:
+        """Summarize the scored case deltas of one gate scope."""
+        interval = paired_mean_interval(deltas)
+        return cls(
+            paired_cases=len(deltas),
+            delta_interval=(
+                None
+                if interval is None
+                else DeltaInterval(lower=interval[0], upper=interval[1])
+            ),
+        )
+
+
+def gate_case_deltas(
+    cases: tuple[GateCaseComparison, ...],
+    *,
+    metric: str,
+    slice_name: str | None,
+) -> tuple[float, ...]:
+    """Return the scored case deltas of one gate scope in canonical case order."""
+    return tuple(
+        item.delta
+        for item in sorted(cases, key=lambda case: case.case_id)
+        if item.metric == metric and item.slice == slice_name and item.delta is not None
+    )
 
 
 class GateResult(FrozenModel):
@@ -168,12 +233,35 @@ class GateResult(FrozenModel):
     direction: MetricDirection
     threshold: FiniteFloat
     allowed_regression: Annotated[FiniteFloat, Field(ge=0)] = 0.0
+    min_cases: GateMinCases | None = None
     aggregate: AggregateComparison
+    evidence: GateEvidence | None = None
     coverage_passed: bool
     threshold_passed: bool
     regression_passed: bool
     status: GateStatus
     failure_codes: tuple[GateFailureCode, ...] = ()
+
+    # A return annotation would replace the model's serialization JSON Schema.
+    @model_serializer(mode="wrap")
+    def serialize_result(  # type: ignore[no-untyped-def]
+        self, handler: SerializerFunctionWrapHandler
+    ):
+        """Keep historical gate results byte-compatible without new evidence."""
+        record: dict[str, object] = handler(self)
+        if self.min_cases is None:
+            record.pop("min_cases", None)
+        if self.evidence is None:
+            record.pop("evidence", None)
+        return record
+
+    @property
+    def evidence_sufficient(self) -> bool:
+        """Whether both sides scored at least the configured case floor."""
+        return self.min_cases is None or (
+            min(self.aggregate.baseline.scored, self.aggregate.candidate.scored)
+            >= self.min_cases
+        )
 
     @model_validator(mode="after")
     def validate_result(self) -> Self:
@@ -182,9 +270,13 @@ class GateResult(FrozenModel):
             self.aggregate.slice,
         ):
             raise ValueError("gate result must reference its aggregate")
+        if self.min_cases is not None and self.evidence is None:
+            raise ValueError("a gate case floor requires gate evidence")
         failures: list[GateFailureCode] = []
         if not self.coverage_passed:
             failures.append(GateFailureCode.COVERAGE)
+        if not self.evidence_sufficient:
+            failures.append(GateFailureCode.INSUFFICIENT_EVIDENCE)
         if not self.threshold_passed:
             failures.append(GateFailureCode.THRESHOLD)
         if not self.regression_passed:
@@ -232,7 +324,12 @@ def calculate_decision_digest(
         "gates": [item.model_dump(mode="json") for item in gates],
         "spec_name": spec_name,
     }
-    if suite is not None:
+    if any(gate.evidence is not None for gate in gates):
+        record["decision_schema"] = "release-decision/v4"
+        record["execution_mode"] = execution_mode.value
+        if suite is not None:
+            record["suite"] = suite.model_dump(mode="json")
+    elif suite is not None:
         record["decision_schema"] = "release-decision/v3"
         record["execution_mode"] = execution_mode.value
         record["suite"] = suite.model_dump(mode="json")
@@ -299,6 +396,14 @@ class ReleaseDecision(FrozenModel):
             raise ValueError("decision cases must be canonically ordered")
         if len(gate_keys) != len(set(gate_keys)):
             raise ValueError("decision gates must be unique")
+        with_evidence = [gate.evidence is not None for gate in self.gates]
+        if any(with_evidence) and not all(with_evidence):
+            raise ValueError("decision gate evidence must be all-or-none")
+        for gate in self.gates:
+            if gate.evidence is not None and gate.evidence != GateEvidence.from_deltas(
+                gate_case_deltas(self.cases, metric=gate.metric, slice_name=gate.slice)
+            ):
+                raise ValueError("gate evidence does not match case comparisons")
         expected_status = (
             ReleaseStatus.PASSED
             if all(gate.status is GateStatus.PASSED for gate in self.gates)

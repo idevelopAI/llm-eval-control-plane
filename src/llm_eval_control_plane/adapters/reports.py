@@ -132,6 +132,35 @@ def _render_markdown(decision: ReleaseDecision) -> str:
             + " |"
         )
 
+    if any(gate.evidence is not None for gate in decision.gates):
+        lines.extend(
+            (
+                "",
+                "## Evidence strength by gate",
+                "",
+                "Approximate 95% range for the mean case delta. It describes how much "
+                "the delta could move from case-to-case variation and does not change "
+                "a gate's status.",
+                "",
+                "| Metric | Slice | Paired cases | Minimum cases | 95% delta range |",
+                "|---|---|---:|---:|---|",
+            )
+        )
+        lines.extend(
+            "| "
+            + " | ".join(
+                (
+                    _escape(gate.metric),
+                    _escape(_scope(gate)),
+                    str(gate.evidence.paired_cases) if gate.evidence else "—",
+                    "—" if gate.min_cases is None else str(gate.min_cases),
+                    _interval(gate),
+                )
+            )
+            + " |"
+            for gate in decision.gates
+        )
+
     newly_failing = [
         item for item in decision.cases if item.change is CaseChange.NEWLY_FAILING
     ]
@@ -233,6 +262,13 @@ def _render_junit(decision: ReleaseDecision) -> str:
                 f"threshold={_number(gate.threshold)}; "
                 f"allowed_regression={_number(gate.allowed_regression)}"
             )
+            if gate.evidence is not None:
+                failure.text += (
+                    f"; paired_cases={gate.evidence.paired_cases}; "
+                    f"delta_95_range={_interval(gate)}"
+                )
+            if gate.min_cases is not None:
+                failure.text += f"; min_cases={gate.min_cases}"
     system_out = ElementTree.SubElement(suite, "system-out")
     system_out.text = f"decision_digest={decision.decision_digest}"
     ElementTree.indent(suite, space="  ")
@@ -256,6 +292,13 @@ def _coverage(aggregate: MetricAggregate) -> str:
         f"{aggregate.scored}/{aggregate.attempted} "
         f"(skip {aggregate.skipped}, error {aggregate.errors})"
     )
+
+
+def _interval(gate: GateResult) -> str:
+    interval = None if gate.evidence is None else gate.evidence.delta_interval
+    if interval is None:
+        return "—"
+    return f"{interval.lower:.4g} to {interval.upper:.4g}"
 
 
 def _number(value: float | None) -> str:

@@ -66,6 +66,35 @@ def test_resolution_checks_dataset_identity(
         resolve_suite(definition, dataset)
 
 
+def test_suite_definition_carries_gate_case_floor(
+    suite_and_dataset: tuple[EvaluationSuiteVersion, DatasetVersion],
+) -> None:
+    _, dataset = suite_and_dataset
+    gate = {
+        "metric": "quality.exact_match",
+        "direction": "higher_is_better",
+        "threshold": 1.0,
+        "min_cases": 1,
+    }
+    definition = SuiteDefinition.model_validate(
+        {
+            "name": "protocol",
+            "revision": 1,
+            "dataset": {"name": "cases", "revision": 1},
+            "evaluators": ["exact_match"],
+            "gates": [gate],
+        }
+    )
+    assert resolve_suite(definition, dataset).gates[0].min_cases == 1
+    with pytest.raises(ValueError):
+        SuiteDefinition.model_validate(
+            {
+                **definition.model_dump(mode="json"),
+                "gates": [{**gate, "min_cases": "1"}],
+            }
+        )
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX file types")
 def test_reads_reject_symlinks_and_non_regular_files(tmp_path: Path) -> None:
     regular = tmp_path / "original.json"
