@@ -293,6 +293,19 @@ class ChatCompletionsClient:
         return url.copy_with(path=path + cls._ENDPOINT_SUFFIX)
 
 
+def parse_json_reply(content: str) -> JsonValue:
+    """Parse a model reply as JSON, tolerating one surrounding code fence.
+
+    Models often wrap JSON in a Markdown block such as ```json ... ``` even
+    when asked not to. Raises ``CanonicalJsonError`` when the reply is not
+    JSON, so a literal ``null`` reply stays distinct from unparsable text.
+    """
+    text = content.strip()
+    if text.startswith("```") and text.endswith("```") and "\n" in text:
+        text = text[text.index("\n") + 1 : -3].strip()
+    return parse_json(text)
+
+
 def validated_model_settings(
     *,
     model: str,
@@ -468,7 +481,7 @@ class OpenAICompatibleTarget:
         if self._output_format is ModelOutputFormat.TEXT:
             return content
         try:
-            return parse_json(content)
+            return parse_json_reply(content)
         except CanonicalJsonError:
             # A reply that is not JSON is a model quality result, not a
             # transport failure: keep the text so JSON scorers mark it wrong.

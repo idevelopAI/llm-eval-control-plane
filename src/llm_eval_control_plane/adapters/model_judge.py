@@ -18,6 +18,7 @@ from llm_eval_control_plane.adapters.openai_compatible import (
     HARD_MAX_RESPONSE_BYTES,
     MAX_MESSAGE_CHARS,
     ChatCompletionsClient,
+    parse_json_reply,
     validated_model_settings,
 )
 from llm_eval_control_plane.application import TargetInvocationError
@@ -34,7 +35,6 @@ from llm_eval_control_plane.domain.canonical import (
     CanonicalJsonError,
     JsonValue,
     canonical_json_bytes,
-    parse_json,
 )
 from llm_eval_control_plane.domain.evaluation import MetricName
 from llm_eval_control_plane.domain.execution import MetricObservation
@@ -199,11 +199,8 @@ def _parse_score(content: str | None) -> float | None:
     """Read ``{"score": S}`` with S in [0, 1], tolerating one code fence."""
     if content is None:
         return None
-    text = content.strip()
-    if text.startswith("```") and text.endswith("```") and "\n" in text:
-        text = text[text.index("\n") + 1 : -3].strip()
     try:
-        value = parse_json(text)
+        value = parse_json_reply(content)
     except CanonicalJsonError:
         return None
     if not isinstance(value, dict):

@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-19
+
+### Fixed
+
+- `llm-eval model run --output-format json` now removes one surrounding
+  Markdown code block before parsing a reply. Real models, such as
+  `qwen2.5:1.5b` on Ollama, wrap JSON in ```` ```json … ``` ```` even when told
+  not to, so correct answers were stored as text and scored as wrong. Model
+  judges already accepted one code block and now share the same parser. Target
+  digests are unchanged; runs made with v0.2.0 that stored a fenced reply as
+  text keep it, so rerun them to compare against new runs.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
@@ -462,7 +474,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   enforcement, or row-level multitenancy. Non-loopback use requires an external
   trusted edge and a separately isolated deployment for every project.
 
-[Unreleased]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/idevelopAI/llm-eval-control-plane/compare/v0.1.1...v0.1.2
