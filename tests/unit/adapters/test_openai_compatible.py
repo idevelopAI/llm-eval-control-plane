@@ -185,6 +185,35 @@ def test_json_output_parses_and_falls_back_to_the_reply_text() -> None:
 
 
 @mark.parametrize(
+    ("reply", "expected"),
+    [
+        ('```json\n{\n  "answer": 42\n}\n```', {"answer": 42}),
+        ('```\n["a", "b"]\n```', ["a", "b"]),
+        ('  ```json\n{"answer": 42}\n```\n', {"answer": 42}),
+        ("null", None),
+        ('```json {"answer": 42}```', '```json {"answer": 42}```'),
+        (
+            '```json\n{"answer": 42}\n``` trailing',
+            '```json\n{"answer": 42}\n``` trailing',
+        ),
+    ],
+)
+def test_json_output_tolerates_one_surrounding_code_fence(
+    reply: str, expected: object
+) -> None:
+    # Real models wrap JSON in a Markdown block even when told not to.
+    adapter = target(
+        lambda _: respond(completion(reply)),
+        output_format=ModelOutputFormat.JSON,
+    )
+
+    response = invoke(adapter, request())
+
+    assert isinstance(response, TargetResponse)
+    assert response.output.to_value() == expected
+
+
+@mark.parametrize(
     ("message", "expected_code"),
     [
         ({"refusal": "I can't help with that."}, "provider_refusal"),

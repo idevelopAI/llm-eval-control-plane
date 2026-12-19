@@ -87,8 +87,10 @@ want a run you can reproduce.
 ## Outputs, refusals, and failures
 
 - The assistant's reply is the output. `--output-format json` parses it as JSON
-  for schema and numeric scorers; a reply that is not valid JSON is kept as text
-  and scores as wrong.
+  for schema and numeric scorers. One surrounding Markdown code block, such as
+  ```` ```json … ``` ````, is removed first, because models often add one even
+  when told not to. A reply that is still not valid JSON is kept as text and
+  scores as wrong.
 - A provider `refusal` field or a `content_filter` finish reason is recorded as
   a structured refusal. The refusal text is not stored, and refusals are never
   guessed from wording.
