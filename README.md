@@ -20,7 +20,7 @@ regression budget, but a refusal regression blocks the release.
 
 [Open the public demo](https://evalcontrol.vercel.app/)
 
-![Release dashboard with a blocked decision and the failed safety gate selected for review](docs/assets/release-dashboard-fixture.png)
+![Release dashboard with a blocked decision, report downloads, and the failed safety gate selected with its 95% range](docs/assets/release-dashboard-fixture.png)
 
 _The public demo displays deterministic synthetic evidence. It is a static
 Vercel deployment: no backend, database, credential entry, or model-provider
@@ -46,16 +46,20 @@ setup, and the one-case starter workflow.
   identities, slices, execution contract, and release policy under one digest.
 - **Gates releases by slice.** Absolute thresholds, regression budgets, and
   matching coverage prevent good averages from hiding critical failures.
+- **Shows how strong the evidence is.** Every gate reports how many paired cases
+  it compares and an approximate 95% range for the change, so a regression
+  inside case-to-case noise is visible. An optional `min_cases` fails a gate
+  that has too few scored cases to trust.
+- **Evaluates real models.** An opt-in CLI target calls any OpenAI-compatible
+  chat API (OpenAI, Ollama, vLLM, and others), pins the model, prompt, and
+  sampling settings in its digest, and can run cases in parallel. A model judge
+  can grade replies against your rubric, with the judge pinned the same way.
 - **Preserves inspectable evidence.** Canonical JSON and SHA-256 digests bind
   create-once runs and decisions. Export JSON, Markdown, or JUnit reports.
 - **Runs durable jobs.** PostgreSQL-backed workers use leases, heartbeats,
   cancellation, and fenced publication to recover interrupted work.
 - **Supports local review.** Browse exact suite/target history, inspect failed
   gates, and explicitly launch offline runs or comparisons from the dashboard.
-- **Evaluates real models.** An opt-in CLI target calls any OpenAI-compatible
-  chat API (OpenAI, Ollama, vLLM, and others), pins the model, prompt, and
-  sampling settings in its digest, and can run cases in parallel. A model judge
-  can grade replies against your rubric, with the judge pinned the same way.
 - **Evaluates text-to-SQL behavior.** A pinned, bilingual 56-case DataBridge
   fixture checks decisions, unsafe-query rejection, and PostgreSQL result
   equivalence with restricted read-only replay.
@@ -116,6 +120,28 @@ and report files are create-only: if you rerun the example, reuse the existing
 suite or choose a new output path instead of overwriting evidence. For inspection,
 custom store paths, and report formats, see the [suite CLI guide](docs/suite-cli.md).
 
+## Evaluate a real model
+
+The same gates work on a live model. With a free local
+[Ollama](https://ollama.com/) server and `ollama pull qwen2.5:1.5b`:
+
+```bash
+uv run llm-eval model run examples/model/prompts.jsonl \
+  --run-id model-baseline \
+  --base-url http://localhost:11434/v1 --allow-insecure-loopback \
+  --model qwen2.5:1.5b \
+  --system-prompt-file examples/model/system-prompt.txt \
+  --scorer normalized_match --scorer latency \
+  --target-revision 1 --concurrency 2 --allow-live
+```
+
+Add `--judge-rubric-file examples/model/judge-rubric.txt --judge-model <model>`
+to grade open-ended replies with a pinned model judge, then compare two runs
+with `examples/model/release-spec.json`. Hosted providers work the same way;
+the command reads the API key from the environment variable you name and never
+starts without `--allow-live`. The v0.2.1 release was checked against real
+local models. See [Evaluate a real model](docs/model-evaluation.md).
+
 ## Choose a workflow
 
 | Workflow | What runs | What you need |
@@ -144,10 +170,11 @@ database, network, or provider-SDK dependency.
 
 | Layer | Implementation |
 | --- | --- |
-| Evaluation and CLI | Python, Pydantic, Typer, RFC 8785 canonical JSON, deterministic scorers |
+| Evaluation and CLI | Python, Pydantic, Typer, RFC 8785 canonical JSON, deterministic scorers, pinned model judges |
 | API and durable execution | FastAPI, SQLAlchemy, PostgreSQL, Alembic, leased workers |
 | Dashboard | Next.js, React, TypeScript, Tailwind CSS; native static export on Vercel |
-| SQL evaluation | HTTPX, SQLGlot, psycopg, restricted PostgreSQL replay |
+| Live targets | HTTPX for OpenAI-compatible chat APIs and the DataBridge service |
+| SQL evaluation | SQLGlot, psycopg, restricted PostgreSQL replay |
 | Observability and verification | OpenTelemetry, Prometheus, pytest, Ruff, mypy, Vitest, Testing Library, axe-core, GitHub Actions |
 
 The CLI stores evidence in local files. The local API and workers use PostgreSQL;
@@ -176,12 +203,9 @@ See the [architecture and data flow](docs/architecture.md),
 
 ## Documentation
 
-- [v0.2.1 release notes](docs/releases/v0.2.1.md) — JSON replies wrapped in a Markdown code block now parse, found by testing against a real local model.
-- [v0.2.0 release notes](docs/releases/v0.2.0.md) — real model runs, model judges, parallel cases, gate evidence strength, and dashboard share links and report downloads.
-- [v0.1.3 release notes](docs/releases/v0.1.3.md) — security fixes for `filelock` and dashboard tooling, Next.js 16.5, and aligned CI tooling.
-- [v0.1.2 release notes](docs/releases/v0.1.2.md) — score bars, quickstart-aligned demo, clearer CLI errors, and newest-first lists.
-- [v0.1.1 release notes](docs/releases/v0.1.1.md) — security fixes, dependency updates, and the dark dashboard.
-- [v0.1.0 release notes](docs/releases/v0.1.0.md) — supported workflows and release boundaries.
+- [v0.2.1 release notes](docs/releases/v0.2.1.md) — the latest release; earlier
+  notes are in [docs/releases](docs/releases/) and every change is in the
+  [changelog](CHANGELOG.md).
 - [Suite CLI](docs/suite-cli.md) — build, validate, run, compare, and export.
 - [Offline evaluation reference](docs/offline-evaluation.md) — original unpinned
   workflow, 100-case fixture, expected metrics, and safe evidence inspection.
